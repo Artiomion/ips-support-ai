@@ -64,6 +64,9 @@ def test_settings_capabilities_and_audit_through_actual_app():
         assert set(capabilities.json()["features"]) == {
             "txt_import",
             "document_import",
+            "staff_assistant",
+            "knowledge_suggestions",
+            "complaints",
             "sla",
             "incidents",
         }
