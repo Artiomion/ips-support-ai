@@ -43,7 +43,7 @@ class SafeCustomerAssistant:
         except ProviderFailure as exc:
             return fallback(exc.code)
 
-    def answer_or_raise(self, question, history, snippets):
+    def answer_or_raise(self, question, history, snippets, *, images=()):
         if not snippets:
             return fallback("no_public_evidence")
         inputs = [question]
@@ -55,6 +55,7 @@ class SafeCustomerAssistant:
             text=question,
             history=history,
             snippets=[snippet.model_dump(mode="json") for snippet in snippets],
+            images=list(images),
         )
         try:
             answer = self.provider.answer(data, timeout_seconds=20)

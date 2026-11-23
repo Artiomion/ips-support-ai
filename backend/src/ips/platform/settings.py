@@ -3,7 +3,7 @@
 import json
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 from pydantic_core import PydanticCustomError
 from sqlalchemy import text
@@ -148,14 +148,28 @@ def update_organization(
 
 
 @router.get("/capabilities", operation_id="getStaffCapabilities", response_model=Capabilities)
-def staff_capabilities(ctx: Annotated[TenantContext, Depends(tenant_context)]):
+def staff_capabilities(request: Request, ctx: Annotated[TenantContext, Depends(tenant_context)]):
     return Capabilities(
-        features=["txt_import", "sla", "incidents"], ai_provider="fake", vision_supported=False
+        features=["txt_import", "document_import", "sla", "incidents"],
+        ai_provider=request.app.state.settings.ai_provider,
+        vision_supported=False,
     )
 
 
 @router.get(
     "/public/capabilities", operation_id="getCustomerCapabilities", response_model=Capabilities
 )
-def customer_capabilities(principal: Annotated[CustomerPrincipal, Depends(customer_principal)]):
-    return Capabilities(features=[], ai_provider="fake", vision_supported=False)
+def customer_capabilities(
+    request: Request, principal: Annotated[CustomerPrincipal, Depends(customer_principal)]
+):
+    settings = request.app.state.settings
+    vision = (
+        settings.ai_runner_enabled
+        and settings.ai_provider == "http"
+        and settings.ai_vision_supported
+    )
+    return Capabilities(
+        features=["vision"] if vision else [],
+        ai_provider=settings.ai_provider,
+        vision_supported=vision,
+    )

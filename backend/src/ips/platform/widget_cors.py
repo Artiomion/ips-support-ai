@@ -20,6 +20,9 @@ EMAIL_PATH = re.compile(r"^/api/v1/public/customer/(?:email/(?:request|confirm)|
 CONVERSATION_PATH = re.compile(
     r"^/api/v1/public/conversations(?:/[^/]+/(?:messages|confirm-ai|resume-bot))?$"
 )
+ASSET_PATH = re.compile(
+    r"^/api/v1/public/(?:capabilities|attachments/[^/]+|conversations/[^/]+/attachments)$"
+)
 OUTCOME_PATH = re.compile(r"^/api/v1/public/conversations/[^/]+/(?:confirm-ai|resume-bot)$")
 
 
@@ -57,7 +60,15 @@ async def widget_cors(request: Request, call_next):
     is_email = bool(EMAIL_PATH.fullmatch(path))
     is_conversation = bool(CONVERSATION_PATH.fullmatch(path))
     is_outcome = bool(OUTCOME_PATH.fullmatch(path))
-    if not match and not is_session and not is_ticket and not is_email and not is_conversation:
+    is_asset = bool(ASSET_PATH.fullmatch(path))
+    if (
+        not match
+        and not is_session
+        and not is_ticket
+        and not is_email
+        and not is_conversation
+        and not is_asset
+    ):
         return await call_next(request)
     origin = request.headers.get("origin")
     if not origin:
@@ -65,7 +76,7 @@ async def widget_cors(request: Request, call_next):
     key = unquote(match.group(1)) if match else None
     allowed = (
         origin == request.app.state.settings.widget_origin
-        if is_ticket or is_email or is_conversation
+        if is_ticket or is_email or is_conversation or is_asset
         else await run_in_threadpool(_is_allowed, request, origin, key)
     )
     preflight = request.method == "OPTIONS" and "access-control-request-method" in request.headers
@@ -77,6 +88,7 @@ async def widget_cors(request: Request, call_next):
             if match
             or is_outcome
             or is_email
+            or (is_asset and path.endswith("/attachments"))
             or (is_ticket and path.endswith(("/handoff", "/confirm", "/reopen", "/rating")))
             else "GET"
         )
