@@ -149,6 +149,10 @@ isolationTest("@browser staff sees its own queue, sends a reply, and keeps notes
   await page.getByLabel("Пароль", { exact: true }).fill(companies.betaCredentials.password);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page.getByText("Вы вошли как администратор.", { exact: true })).toBeVisible();
+  const overview = page.getByRole("region", { name: "Обзор показателей" });
+  await expect(overview.getByText("Диалоги", { exact: true })).toBeVisible();
+  await expect(overview.getByText("Заявки", { exact: true })).toBeVisible();
+  await expect(overview.getByText("1", { exact: true }).first()).toBeVisible();
   const ownTicket = page.getByRole("button", { name: new RegExp(betaTicket.id) });
   await expect(ownTicket).toBeVisible();
   await expect(page.getByRole("button", { name: new RegExp(alphaTicket.id) })).toHaveCount(0);
