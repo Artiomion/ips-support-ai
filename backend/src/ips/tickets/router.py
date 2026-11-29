@@ -3,13 +3,14 @@
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ips.core.db import get_session
 from ips.core.ports import CustomerPrincipal, TenantContext, TicketSummary
+from ips.platform.audit import record
 from ips.platform.auth import require_csrf, tenant_context
 from ips.platform.members import cursor_value
 from ips.platform.schemas import ErrorResponse
@@ -31,6 +32,11 @@ class HandoffInput(BaseModel):
 
 class TicketResponse(TicketSummary):
     version: int = Field(ge=1)
+
+
+class ConversationTicket(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ticket: TicketResponse | None
 
 
 class TicketPage(BaseModel):
@@ -79,6 +85,7 @@ def claim(
     db: Annotated[Session, Depends(get_session)],
 ) -> TicketSummary:
     result = claim_ticket(db, ctx, ticket_id, body.expected_version)
+    record(db, ctx.tenant_id, ctx.user_id, "ticket.claim", ticket_id)
     db.commit()
     return result
 
@@ -103,6 +110,7 @@ def update_ticket(
     else:
         changes = body.model_dump(exclude_unset=True, exclude={"expected_version"})
         result = TicketService.update_details(db, ctx, ticket_id, body.expected_version, changes)
+    record(db, ctx.tenant_id, ctx.user_id, "ticket.update", ticket_id)
     db.commit()
     return result
 
@@ -117,17 +125,34 @@ def list_tickets(
     q: Annotated[str | None, WithJsonSchema({"type": "string"})] = None,
     widget_id: Annotated[UUID | None, WithJsonSchema({"type": "string", "format": "uuid"})] = None,
 ) -> TicketPage:
-    if q or widget_id:
-        raise HTTPException(503, "Conversation search is not available yet")
-    clauses = ["tenant_id=:tenant", "id>:after"]
+    clauses = ["t.tenant_id=:tenant", "t.id>:after"]
     params = {"tenant": ctx.tenant_id, "after": cursor_value(cursor), "limit": limit + 1}
     if status:
-        clauses.append("status=:status")
+        clauses.append("t.status=:status")
         params["status"] = status
+    if widget_id is not None:
+        clauses.append("""EXISTS (
+            SELECT 1 FROM conversations c
+            WHERE c.tenant_id=t.tenant_id AND c.id=t.conversation_id AND c.widget_id=:widget
+        )""")
+        params["widget"] = widget_id
+    query = q.strip() if q is not None else ""
+    if "\x00" in query:
+        raise HTTPException(422, "Invalid search query")
+    if query:
+        clauses.append("""EXISTS (
+            SELECT 1 FROM messages m
+            WHERE m.tenant_id=t.tenant_id AND m.conversation_id=t.conversation_id
+              AND m.kind IN ('customer', 'assistant', 'specialist')
+              AND strpos(lower(m.text), lower(:query)) > 0
+        )""")
+        params["query"] = query
     rows = (
         db.execute(
             text(
-                "SELECT * FROM tickets WHERE " + " AND ".join(clauses) + " ORDER BY id LIMIT :limit"
+                "SELECT t.* FROM tickets t WHERE "
+                + " AND ".join(clauses)
+                + " ORDER BY t.id LIMIT :limit"
             ),
             params,
         )
@@ -198,6 +223,49 @@ def get_customer_ticket(
 ) -> TicketSummary:
     row, _ = service_for(request)._customer_ticket(db, principal, ticket_id)
     return TicketSummary.model_validate({key: row[key] for key in TicketSummary.model_fields})
+
+
+@router.get("/conversations/{conversation_id}/ticket", operation_id="getConversationTicket")
+def get_conversation_ticket(
+    conversation_id: UUID,
+    response: Response,
+    principal: Annotated[CustomerPrincipal, Depends(customer_principal)],
+    db: Annotated[Session, Depends(get_session)],
+) -> ConversationTicket:
+    if principal.conversation_scope not in (None, conversation_id):
+        raise HTTPException(404, "Conversation unavailable")
+    row = (
+        db.execute(
+            text("""SELECT ticket.* FROM conversations c
+            LEFT JOIN LATERAL (
+                SELECT t.* FROM tickets t
+                WHERE t.tenant_id=c.tenant_id AND t.conversation_id=c.id
+                ORDER BY (t.status IN ('resolved', 'closed')),
+                    coalesce(t.closed_at,t.resolved_at,t.created_at) DESC,
+                    t.created_at DESC, t.id DESC
+                LIMIT 1
+            ) ticket ON true
+            WHERE c.id=:id AND c.tenant_id=:tenant
+                AND c.customer_id=:customer AND c.widget_id=:widget"""),
+            {
+                "id": conversation_id,
+                "tenant": principal.tenant_id,
+                "customer": principal.customer_id,
+                "widget": principal.widget_id,
+            },
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Conversation unavailable")
+    response.headers["Cache-Control"] = "no-store"
+    ticket = (
+        TicketResponse.model_validate({key: row[key] for key in TicketResponse.model_fields})
+        if row["id"] is not None
+        else None
+    )
+    return ConversationTicket(ticket=ticket)
 
 
 @router.post(
