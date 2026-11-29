@@ -20,19 +20,19 @@ export function SupportActions({ api, conversationId, open, ticketId, onTicket, 
     return () => { generation.current++; };
   }, [conversationId]);
   useEffect(() => {
-    if (!restore || !open || ticketId) return;
+    if (!restore || !open) return;
     let active = true;
     setRecovery("loading");
     void api.conversationTicket(conversationId).then((value) => {
       if (!active) return;
       if (value && value.conversation_id !== conversationId) throw new Error("Conversation mismatch");
-      if (value) { setTicket(value); onTicket(value.id); }
+      setTicket(value); onTicket(value?.id ?? null);
       setPollError(""); setRecovery("ready");
     }).catch(() => { if (active) setRecovery("error"); });
     return () => { active = false; };
-  }, [api, open, ticketId, conversationId, recoveryAttempt, restore]);
+  }, [api, open, conversationId, recoveryAttempt, restore]);
   useEffect(() => {
-    if (!open || !ticketId) return;
+    if (!open || !ticketId || (restore && recovery !== "ready")) return;
     const activeTicketId = ticketId;
     let active = true; let running = false;
     async function update() { if (running || busyRef.current) return; running = true; const before = generation.current;
@@ -42,7 +42,7 @@ export function SupportActions({ api, conversationId, open, ticketId, onTicket, 
     }
     void update(); const timer = setInterval(() => { void update(); }, 3000);
     return () => { active = false; clearInterval(timer); };
-  }, [api, open, ticketId, conversationId]);
+  }, [api, open, ticketId, conversationId, recovery, restore]);
   async function run(action: (isCurrent: () => boolean) => Promise<void>) {
     if (busyRef.current) return; busyRef.current = true; generation.current++; setBusy(true); setError(""); setNotice("");
     const actionGeneration = generation.current; const isCurrent = () => currentConversation.current === conversationId && actionGeneration === generation.current;
@@ -60,11 +60,11 @@ export function SupportActions({ api, conversationId, open, ticketId, onTicket, 
   const change = (operation: (id: string) => Promise<Ticket>) => run(async (isCurrent) => { if (ticket) { const value = await operation(ticket.id); if (value.conversation_id !== conversationId) throw new Error("Conversation mismatch"); if (isCurrent()) setTicket(value); } });
   return <section aria-label="Действия с обращением"><h2>Помощь специалиста</h2>
     {error && <p role="alert">{error}</p>}{pollError && <p role="alert">{pollError}</p>}{notice && <p role="status">{notice}</p>}
-    {!ticketId && recovery === "loading" && <p role="status">Проверяем состояние заявки…</p>}
-    {!ticketId && recovery === "error" && <><p role="alert">Не удалось восстановить состояние заявки.</p><button type="button" onClick={() => setRecoveryAttempt((value) => value + 1)}>Повторить проверку заявки</button></>}
+    {recovery === "loading" && <p role="status">Проверяем состояние заявки…</p>}
+    {recovery === "error" && <><p role="alert">Не удалось восстановить состояние заявки.</p><button type="button" onClick={() => setRecoveryAttempt((value) => value + 1)}>Повторить проверку заявки</button></>}
     {!ticketId && recovery === "ready" && <button type="button" disabled={busy} onClick={() => { void handoff(); }}>Позвать специалиста</button>}
-    {ticketId && !ticket && <p role="status">Загружаем состояние заявки…</p>}
-    {ticket && <><p role="status">{{ new: "Заявка создана", waiting_specialist: "Ожидаем специалиста", in_progress: "Специалист работает над обращением", waiting_customer: "Специалист ожидает вашего ответа", resolved: "Специалист отметил обращение решённым. Подтвердите или откройте его снова.", closed: "Обращение закрыто" }[ticket.status]}</p>
+    {recovery === "ready" && ticketId && !ticket && <p role="status">Загружаем состояние заявки…</p>}
+    {recovery === "ready" && ticket && <><p role="status">{{ new: "Заявка создана", waiting_specialist: "Ожидаем специалиста", in_progress: "Специалист работает над обращением", waiting_customer: "Специалист ожидает вашего ответа", resolved: "Специалист отметил обращение решённым. Подтвердите или откройте его снова.", closed: "Обращение закрыто" }[ticket.status]}</p>
       {ticket.status === "resolved" && <><button type="button" disabled={busy} onClick={() => { void change(api.confirm); }}>Подтвердить решение</button><button type="button" disabled={busy} onClick={() => { void change(api.reopen); }}>Проблема не решена</button></>}
       {ticket.status === "closed" && !rated && <form onSubmit={(e) => { void sendRating(e); }}><label>Оценка от 1 до 5 <input type="number" min="1" max="5" step="1" required value={score} onChange={(e) => setScore(e.target.value)} /></label><button disabled={busy}>Отправить оценку</button></form>}
     </>}

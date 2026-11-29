@@ -1,11 +1,24 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../../../packages/api-client/src/client";
+import { useState } from "react";
 import { SupportActions, type SupportApi } from "./SupportActions";
 const ticket = { id: "t1", conversation_id: "c1", status: "waiting_specialist", priority: "normal", category_id: null, assignee_id: null, version: 1, created_at: "2026-11-16T12:00:00Z", updated_at: "2026-11-16T12:00:00Z" } as const;
 function makeApi(): SupportApi { return { conversationTicket: vi.fn().mockResolvedValue(null), handoff: vi.fn().mockResolvedValue(ticket), ticket: vi.fn().mockResolvedValue(ticket), confirm: vi.fn(), reopen: vi.fn(), rate: vi.fn(), confirmAi: vi.fn(), email: vi.fn() }; }
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 describe("customer support actions", () => {
+  it("refreshes a cached ticket before showing any status or actions", async () => {
+    const api = makeApi(); const onTicket = vi.fn(); let resolve!: (value: typeof ticket) => void;
+    vi.mocked(api.conversationTicket).mockImplementation(() => new Promise((done) => { resolve = done; }));
+    vi.mocked(api.ticket).mockImplementation(async (id) => id === "old" ? { ...ticket, id: "old", status: "closed" } : ticket);
+    function View() { const [id, setId] = useState<string | null>("old"); return <SupportActions api={api} conversationId="c1" open restore ticketId={id} onTicket={(value) => { onTicket(value); setId(value); }} />; }
+    render(<View />);
+    expect(screen.queryByText("Обращение закрыто")).toBeNull();
+    expect(api.ticket).not.toHaveBeenCalled();
+    await act(async () => { resolve(ticket); });
+    expect(onTicket).toHaveBeenCalledWith("t1");
+    expect(await screen.findByText(/Ожидаем специалиста/)).toBeTruthy();
+  });
   it("restores a resolved ticket without creating another handoff", async () => {
     const api = makeApi(); const onTicket = vi.fn();
     vi.mocked(api.conversationTicket).mockResolvedValue({ ...ticket, status: "resolved" });

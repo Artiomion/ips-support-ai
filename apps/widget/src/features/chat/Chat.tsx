@@ -48,7 +48,7 @@ export function Chat({ token, apiOrigin, session, open, initialConversationId }:
   useEffect(() => { if (!open || initialConversationId) return; let active = true; listConversations(client).then((items) => { if (active) setConversations((old) => [...old.filter((entry) => !items.some((item) => item.id === entry.id)), ...items]); }).catch(() => { if (active) setError("Не удалось загрузить историю."); }); return () => { active = false; }; }, [client, open, initialConversationId]);
   useEffect(() => {
     if (!open || !selected) return;
-    void reload(); const poller = createPoller(() => { void reload(); }); poller.start();
+    const poller = createPoller(reload); poller.start();
     return () => { selectionVersion.current++; reloadVersion.current++; poller.stop(); };
   }, [open, selected, reload]);
   async function newConversation() {

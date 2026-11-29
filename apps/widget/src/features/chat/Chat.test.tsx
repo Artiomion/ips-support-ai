@@ -19,6 +19,18 @@ beforeAll(() => server.listen());
 afterEach(() => { cleanup(); server.resetHandlers(); sent = undefined; messages = []; });
 afterAll(() => server.close());
 
+it("shows a slow message response instead of replacing it with another poll", async () => {
+  let release!: () => void; const pending = new Promise<void>((resolve) => { release = resolve; });
+  const load = vi.fn(async () => { await pending; return HttpResponse.json({ items: [message], next_cursor: null }); });
+  server.use(http.get(`${origin}/api/v1/public/conversations/:id/messages`, load), http.get(`${origin}/api/v1/public/conversations/:id/ticket`, () => HttpResponse.json({ ticket: null })));
+  render(<Chat token="test-token" apiOrigin={origin} open initialConversationId="conv" session={{ customer_id: "customer", widget_id: "widget", site_origin: "https://site.example", expires_at: "2030-01-01T00:00:00Z", name: "Поддержка", color: "#000000", greeting: "Здравствуйте" }} />);
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  await new Promise((resolve) => setTimeout(resolve, 3500));
+  expect(load).toHaveBeenCalledTimes(1);
+  await act(async () => { release(); });
+  expect(await screen.findByText("Здравствуйте", { selector: "li" })).toBeTruthy();
+}, 10000);
+
 it("preserves the new conversation draft when an old send finishes", async () => {
   let release!: () => void; const pending = new Promise<void>((resolve) => { release = resolve; });
   const started = vi.fn();
