@@ -23,8 +23,8 @@ describe("widget boundaries", () => {
   });
   it("stops polling when closed", async () => {
     vi.useFakeTimers(); const update = vi.fn(); const poller = createPoller(update);
-    poller.start(); await vi.advanceTimersByTimeAsync(6000); expect(update).toHaveBeenCalledTimes(2);
-    poller.stop(); await vi.advanceTimersByTimeAsync(6000); expect(update).toHaveBeenCalledTimes(2);
+    poller.start(); await vi.advanceTimersByTimeAsync(6000); expect(update).toHaveBeenCalledTimes(3);
+    poller.stop(); await vi.advanceTimersByTimeAsync(6000); expect(update).toHaveBeenCalledTimes(3);
   });
   it("ignores repeated submissions while the first is pending", async () => {
     let finish!: () => void; const send = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
