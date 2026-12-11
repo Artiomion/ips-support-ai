@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../../../../packages/api-client/src/client";
 import type { components } from "../../../../../packages/api-client/src/generated";
+import { createPoller } from "../chat/controller";
 type Ticket = components["schemas"]["TicketSummary"];
 export type SupportApi = {
   handoff: (conversationId: string) => Promise<Ticket>; ticket: (ticketId: string) => Promise<Ticket>;
@@ -32,6 +33,27 @@ export function SupportActions({ api, conversationId, open, ticketId, onTicket, 
     return () => { active = false; };
   }, [api, open, conversationId, recoveryAttempt, restore]);
   useEffect(() => {
+    if (!open || ticketId || ticket || recovery !== "ready") return;
+    let active = true;
+    const poller = createPoller(async () => {
+      if (busyRef.current) return;
+      const before = generation.current;
+      try {
+        const discovered = await api.conversationTicket(conversationId);
+        if (!active || before !== generation.current) return;
+        setPollError("");
+        if (!discovered) return;
+        if (discovered.conversation_id !== conversationId) throw new Error("Conversation mismatch");
+        setTicket(discovered);
+        onTicket(discovered.id);
+      } catch {
+        if (active && before === generation.current) setPollError("Не удалось обновить состояние заявки.");
+      }
+    });
+    poller.start();
+    return () => { active = false; poller.stop(); };
+  }, [api, conversationId, open, recovery, ticket, ticketId]);
+  useEffect(() => {
     if (!open || !ticketId || (restore && recovery !== "ready")) return;
     const activeTicketId = ticketId;
     let active = true; let running = false;
@@ -62,13 +84,13 @@ export function SupportActions({ api, conversationId, open, ticketId, onTicket, 
     {error && <p role="alert">{error}</p>}{pollError && <p role="alert">{pollError}</p>}{notice && <p role="status">{notice}</p>}
     {recovery === "loading" && <p role="status">Проверяем состояние заявки…</p>}
     {recovery === "error" && <><p role="alert">Не удалось восстановить состояние заявки.</p><button type="button" onClick={() => setRecoveryAttempt((value) => value + 1)}>Повторить проверку заявки</button></>}
-    {!ticketId && recovery === "ready" && <button type="button" disabled={busy} onClick={() => { void handoff(); }}>Позвать специалиста</button>}
+    {!ticketId && !ticket && recovery === "ready" && <button type="button" disabled={busy} onClick={() => { void handoff(); }}>Позвать специалиста</button>}
     {recovery === "ready" && ticketId && !ticket && <p role="status">Загружаем состояние заявки…</p>}
     {recovery === "ready" && ticket && <><p role="status">{{ new: "Заявка создана", waiting_specialist: "Ожидаем специалиста", in_progress: "Специалист работает над обращением", waiting_customer: "Специалист ожидает вашего ответа", resolved: "Специалист отметил обращение решённым. Подтвердите или откройте его снова.", closed: "Обращение закрыто" }[ticket.status]}</p>
       {ticket.status === "resolved" && <><button type="button" disabled={busy} onClick={() => { void change(api.confirm); }}>Подтвердить решение</button><button type="button" disabled={busy} onClick={() => { void change(api.reopen); }}>Проблема не решена</button></>}
       {ticket.status === "closed" && !rated && <form onSubmit={(e) => { void sendRating(e); }}><label>Оценка от 1 до 5 <input type="number" min="1" max="5" step="1" required value={score} onChange={(e) => setScore(e.target.value)} /></label><button disabled={busy}>Отправить оценку</button></form>}
     </>}
-    {!ticketId && botMode && !aiConfirmed && <button type="button" disabled={busy} onClick={() => { void run(async (isCurrent) => { await api.confirmAi(conversationId); if (isCurrent()) { setAiConfirmed(true); onAiConfirmed?.(); setNotice("Решение подтверждено."); } }); }}>Подтвердить ответ помощника</button>}
+    {!ticketId && !ticket && botMode && !aiConfirmed && <button type="button" disabled={busy} onClick={() => { void run(async (isCurrent) => { await api.confirmAi(conversationId); if (isCurrent()) { setAiConfirmed(true); onAiConfirmed?.(); setNotice("Решение подтверждено."); } }); }}>Подтвердить ответ помощника</button>}
     <form onSubmit={(e) => { void sendEmail(e); }}><label>Email для продолжения <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><button disabled={busy}>Получить ссылку</button></form>
   </section>;
 }

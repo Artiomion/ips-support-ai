@@ -74,6 +74,20 @@ describe("customer support actions", () => {
     await waitFor(() => expect(api.handoff).toHaveBeenCalledWith("c1"));
     expect(await screen.findByText(/Ожидаем специалиста/)).toBeTruthy();
   });
+  it("discovers an automatic handoff without asking the customer to create a ticket", async () => {
+    vi.useFakeTimers();
+    const api = makeApi();
+    const onTicket = vi.fn();
+    vi.mocked(api.conversationTicket).mockResolvedValueOnce(null).mockResolvedValue(ticket);
+    render(<SupportActions api={api} conversationId="c1" open ticketId={null} onTicket={onTicket} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText("Ожидаем специалиста")).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
+    expect(screen.getByText("Ожидаем специалиста")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Подтвердить ответ помощника" })).toBeNull();
+    expect(onTicket).toHaveBeenCalledWith(ticket.id);
+    expect(api.handoff).not.toHaveBeenCalled();
+  });
   it("does not confirm a resolved ticket until an explicit click", async () => {
     const api = makeApi(); vi.mocked(api.ticket).mockResolvedValue({ ...ticket, status: "resolved" });
     render(<SupportActions api={api} conversationId="c1" open ticketId="t1" onTicket={vi.fn()} />);
