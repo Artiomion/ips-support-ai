@@ -84,6 +84,10 @@ def test_provider_filters_internal_and_unauthorized_citations(upstream, base_url
     assert captured["timeout"] == 20
     assert captured["payload"]["model"] == model
     assert captured["payload"]["store"] is False
+    assert captured["payload"]["max_output_tokens"] == (1400 if upstream == "openrouter" else 700)
+    assert captured["payload"].get("reasoning") == (
+        {"effort": "low"} if upstream == "openrouter" else None
+    )
     assert captured["payload"].get("provider") == (
         {"require_parameters": True, "data_collection": "deny"}
         if upstream == "openrouter"

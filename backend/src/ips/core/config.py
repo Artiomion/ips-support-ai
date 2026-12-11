@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     ai_http_provider: Literal["openai", "openrouter"] = "openai"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
+    ai_max_output_tokens: int = Field(default=700, ge=128, le=8192)
+    ai_reasoning_effort: Literal["", "none", "low", "medium", "high"] = ""
     ai_vision_supported: bool = False
     ai_embedding_model: str = Field(default="", max_length=100)
     ai_embedding_dimension: int = Field(default=1536, ge=1, le=2000)

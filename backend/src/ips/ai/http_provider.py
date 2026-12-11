@@ -50,12 +50,22 @@ def _transport(url, headers, payload, timeout):
 
 class OpenAIProvider:
     def __init__(
-        self, *, api_key: str, model: str, transport=None, vision_supported=False, upstream="openai"
+        self,
+        *,
+        api_key: str,
+        model: str,
+        transport=None,
+        vision_supported=False,
+        upstream="openai",
+        max_output_tokens: int = 700,
+        reasoning_effort: str = "",
     ):
         if not api_key or not model:
             raise ProviderFailure("not_configured")
         self._api_key = api_key
         self._model = model
+        self._max_output_tokens = max_output_tokens
+        self._reasoning_effort = reasoning_effort
         self._upstream = upstream
         self._base_url = _base_url(upstream, api_key)
         self._transport = transport or _transport
@@ -114,7 +124,7 @@ class OpenAIProvider:
                 if image_parts
                 else prompt
             ),
-            "max_output_tokens": 700,
+            "max_output_tokens": self._max_output_tokens,
             "text": {
                 "format": {
                     "type": "json_schema",
@@ -124,6 +134,8 @@ class OpenAIProvider:
                 }
             },
         }
+        if self._reasoning_effort:
+            body["reasoning"] = {"effort": self._reasoning_effort}
         if self._upstream == "openrouter":
             body["provider"] = _ROUTER_POLICY.copy()
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}

@@ -58,6 +58,8 @@ def demo_ai_runner(engine, ports, settings: Settings | None = None):
             model=settings.ai_model,
             vision_supported=settings.ai_vision_supported,
             upstream=settings.ai_http_provider,
+            max_output_tokens=settings.ai_max_output_tokens,
+            reasoning_effort=settings.ai_reasoning_effort,
         )
         if settings.ai_provider == "http"
         else FakeLLMProvider()
