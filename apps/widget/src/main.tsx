@@ -4,6 +4,7 @@ import { createApiClient } from "../../../packages/api-client/src/client";
 import type { components } from "../../../packages/api-client/src/generated";
 import { acceptInit, handleEscape, isInitMessage, isTrustedMessage } from "./bridge";
 import { Chat } from "./features/chat/Chat";
+import { WidgetStatus, WidgetTheme } from "./WidgetTheme";
 
 type Active = { token: string; apiOrigin: string; parentOrigin: string; session: components["schemas"]["CurrentPublicSession"] };
 function Widget() {
@@ -40,9 +41,9 @@ function Widget() {
     window.parent.postMessage({ type: "ips:ready" }, "*");
     return () => { generation++; window.removeEventListener("message", handle); window.removeEventListener("keydown", onKeyDown); };
   }, [active?.parentOrigin]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!active) return <p role="status">Подключаем чат…</p>;
+  if (error) return <WidgetStatus error>{error}</WidgetStatus>;
+  if (!active) return <WidgetStatus>Подключаем чат…</WidgetStatus>;
   return <Chat key={`${active.apiOrigin}:${active.token}`} token={active.token} apiOrigin={active.apiOrigin} session={active.session} open={open} />;
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><Widget /></StrictMode>);
+createRoot(document.getElementById("root")!).render(<StrictMode><WidgetTheme><Widget /></WidgetTheme></StrictMode>);

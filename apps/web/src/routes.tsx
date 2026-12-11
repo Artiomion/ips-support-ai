@@ -9,6 +9,7 @@ import { Incidents, SlaReport } from "./features/analytics/ServiceReports";
 import { createOverviewLoader } from "./features/analytics/api";
 import { Assistant } from "./features/assistant/Assistant";
 import { AuthApp, type AuthApi } from "./features/auth/AuthApp";
+import type { WorkspaceView } from "./features/auth/WorkspaceShell";
 import { Inbox } from "./features/inbox/Inbox";
 import { createInboxApi } from "./features/inbox/api";
 import { Suggestions } from "./features/knowledge-suggestions/Suggestions";
@@ -19,8 +20,8 @@ import { createExtensionApi } from "./features/platform/api";
 import "./features/platform/extensions.css";
 
 type Capabilities = components["schemas"]["Capabilities"];
-const apiOrigin = import.meta.env.VITE_API_BASE_URL || window.location.origin;
-const widgetOrigin = import.meta.env.VITE_WIDGET_ORIGIN || window.location.origin;
+export const apiOrigin = import.meta.env.VITE_API_BASE_URL || window.location.origin;
+export const widgetOrigin = import.meta.env.VITE_WIDGET_ORIGIN || window.location.origin;
 
 export function createAuthApi(baseUrl: string, siteOrigin: string): AuthApi {
   const client = createApiClient({ baseUrl });
@@ -29,13 +30,18 @@ export function createAuthApi(baseUrl: string, siteOrigin: string): AuthApi {
     async session() { return required((await client.get("/api/v1/auth/me")).data); },
     async login(body) { return required((await client.post("/api/v1/auth/login", { params, body })).data); },
     async register(body) { return required((await client.post("/api/v1/auth/register", { params, body })).data); },
+    async logout(csrfToken) {
+      await createApiClient({ baseUrl, csrfToken }).post("/api/v1/auth/logout", {
+        params: { header: { Origin: siteOrigin, "X-CSRF-Token": csrfToken } },
+      });
+    },
   };
 }
 
 const authApi = createAuthApi(apiOrigin, window.location.origin);
 const loadOverview = createOverviewLoader(apiOrigin);
 
-function TenantInbox({ csrfToken, isAdmin }: { csrfToken: string; isAdmin: boolean }) {
+function TenantInbox({ csrfToken, isAdmin, view }: { csrfToken: string; isAdmin: boolean; view: WorkspaceView }) {
   const inbox = useMemo(() => createInboxApi(apiOrigin, csrfToken), [csrfToken]);
   const admin = useMemo(() => createAdminApis(apiOrigin, csrfToken), [csrfToken]);
   const api = useMemo(() => createExtensionApi(apiOrigin, csrfToken), [csrfToken]);
@@ -54,31 +60,39 @@ function TenantInbox({ csrfToken, isAdmin }: { csrfToken: string; isAdmin: boole
   }, [api]);
 
   return <>
-    <Inbox api={inbox} renderTools={(ticket) => <Assistant key={ticket.id} ticket={ticket}
-      ask={features.includes("staff_assistant") ? api.askAssistant : undefined}
-      suggest={features.includes("knowledge_suggestions") ? api.suggestKnowledge : undefined}
-      onSuggested={() => setSuggestionRevision((value) => value + 1)}
-    />} />
+    <div hidden={view !== "inbox"}>
+      <Inbox api={inbox} active={view === "inbox"} renderTools={(ticket) => <Assistant key={ticket.id} ticket={ticket}
+        ask={features.includes("staff_assistant") ? api.askAssistant : undefined}
+        suggest={features.includes("knowledge_suggestions") ? api.suggestKnowledge : undefined}
+        onSuggested={() => setSuggestionRevision((value) => value + 1)}
+      />} />
+    </div>
     {isAdmin && <>
-      <Overview load={loadOverview} />
-      {features.includes("sla") && <SlaReport load={api.sla} />}
-      {features.includes("incidents") && <Incidents api={api} categories={admin.admin.categories} />}
-      {features.includes("complaints") && <Complaints api={api} />}
-      <Administration api={admin.admin} apiOrigin={apiOrigin} widgetOrigin={widgetOrigin} />
-      <Knowledge api={admin.knowledge} documents={features.includes("document_import")} revision={knowledgeRevision} />
-      {features.includes("knowledge_suggestions") && <Suggestions api={api} revision={suggestionRevision}
-        onApproved={() => setKnowledgeRevision((value) => value + 1)} />}
+      <div className="ips-section-page" hidden={view !== "overview"}>
+        <Overview load={loadOverview} />
+        {features.includes("sla") && <SlaReport load={api.sla} />}
+        {features.includes("incidents") && <Incidents api={api} categories={admin.admin.categories} />}
+        {features.includes("complaints") && <Complaints api={api} />}
+      </div>
+      <div className="ips-section-page" hidden={view !== "settings"}>
+        <Administration api={admin.admin} apiOrigin={apiOrigin} widgetOrigin={widgetOrigin} />
+      </div>
+      <div className="ips-section-page" hidden={view !== "knowledge"}>
+        <Knowledge api={admin.knowledge} documents={features.includes("document_import")} revision={knowledgeRevision} />
+        {features.includes("knowledge_suggestions") && <Suggestions api={api} revision={suggestionRevision}
+          onApproved={() => setKnowledgeRevision((value) => value + 1)} />}
+      </div>
     </>}
   </>;
 }
 
 function PlatformWorkspace({ csrfToken }: { csrfToken: string }) {
   const api = useMemo(() => createExtensionApi(apiOrigin, csrfToken), [csrfToken]);
-  return <Platform api={api} />;
+  return <div className="ips-section-page"><Platform api={api} /></div>;
 }
 
 export function Routes() {
   return <AuthApp api={authApi}
-    renderTenant={(session) => <TenantInbox key={session.tenant_id} csrfToken={session.csrf_token} isAdmin={session.role === "admin"} />}
+    renderTenant={(session, view) => <TenantInbox key={session.tenant_id} csrfToken={session.csrf_token} isAdmin={session.role === "admin"} view={view} />}
     renderPlatform={(session) => <PlatformWorkspace csrfToken={session.csrf_token} />} />;
 }

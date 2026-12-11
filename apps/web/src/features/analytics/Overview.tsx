@@ -17,18 +17,22 @@ export function Overview({ load }: { load: () => Promise<Metrics> }) {
   }, [load, attempt]);
 
   const time = (seconds: number | null) => seconds === null ? "Нет данных" : `${Math.round(seconds)} с`;
-  return <section aria-label="Обзор показателей">
-    <h2>Обзор показателей</h2>
+  return <section className="ips-overview" aria-label="Обзор показателей">
+    <header className="ips-page-heading"><h2>Обзор показателей</h2><p>Диалоги, результаты ответов ИИ и скорость работы команды.</p></header>
     {!metrics && !error && <p role="status">Загружаем показатели…</p>}
     {error && <div role="alert">Не удалось загрузить показатели. <button type="button" onClick={() => setAttempt((value) => value + 1)}>Повторить</button></div>}
-    {metrics && <dl>
-      <dt>Диалоги</dt><dd>{metrics.conversations}</dd>
-      <dt>Заявки</dt><dd>{metrics.tickets}</dd>
-      <dt>Решено с ИИ и подтверждено клиентом</dt><dd>{metrics.ai_confirmed}</dd>
-      <dt>Результат не подтверждён</dt><dd>{metrics.unconfirmed}</dd>
-      <dt>Передано специалисту</dt><dd>{metrics.handoffs}</dd>
-      <dt>Среднее время первого ответа</dt><dd>{time(metrics.first_response_seconds_avg)}</dd>
-      <dt>Среднее время решения</dt><dd>{time(metrics.resolution_seconds_avg)}</dd>
-    </dl>}
+    {metrics && <>
+      <dl className="ips-metric-grid">
+        <div><dt>Диалоги</dt><dd>{metrics.conversations}</dd></div>
+        <div><dt>Заявки</dt><dd>{metrics.tickets}</dd></div>
+        <div><dt>Решено с ИИ и подтверждено клиентом</dt><dd>{metrics.ai_confirmed}</dd></div>
+        <div><dt>Передано специалисту</dt><dd>{metrics.handoffs}</dd></div>
+      </dl>
+      <dl className="ips-metric-grid ips-metric-grid-secondary">
+        <div><dt>Результат не подтверждён</dt><dd>{metrics.unconfirmed}</dd></div>
+        <div><dt>Среднее время первого ответа</dt><dd>{time(metrics.first_response_seconds_avg)}</dd></div>
+        <div><dt>Среднее время решения</dt><dd>{time(metrics.resolution_seconds_avg)}</dd></div>
+      </dl>
+    </>}
   </section>;
 }

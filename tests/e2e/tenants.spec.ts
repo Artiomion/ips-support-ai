@@ -148,10 +148,12 @@ isolationTest("@browser staff sees its own queue, sends a reply, and keeps notes
   await page.getByLabel("Пароль", { exact: true }).fill(companies.betaCredentials.password);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page.getByText("Вы вошли как администратор.", { exact: true })).toBeVisible();
+  await page.getByRole("navigation", { name: "Основное меню" }).getByRole("button", { name: "Обзор", exact: true }).click();
   const overview = page.getByRole("region", { name: "Обзор показателей" });
   await expect(overview.getByText("Диалоги", { exact: true })).toBeVisible();
   await expect(overview.getByText("Заявки", { exact: true })).toBeVisible();
   await expect(overview.getByText("1", { exact: true }).first()).toBeVisible();
+  await page.getByRole("navigation", { name: "Основное меню" }).getByRole("button", { name: "Обращения", exact: true }).click();
   const ownTicket = page.getByRole("button", { name: new RegExp(betaTicket.id) });
   await expect(ownTicket).toBeVisible();
   await expect(page.getByRole("button", { name: new RegExp(alphaTicket.id) })).toHaveCount(0);
@@ -166,6 +168,13 @@ isolationTest("@browser staff sees its own queue, sends a reply, and keeps notes
 
   await page.getByRole("combobox", { name: /Тип сообщения/ }).selectOption("internal");
   await page.getByLabel("Текст сообщения", { exact: true }).fill("Internal Beta note");
+  await page.getByRole("navigation", { name: "Основное меню" }).getByRole("button", { name: "Обзор", exact: true }).click();
+  await page.getByRole("navigation", { name: "Основное меню" }).getByRole("button", { name: "Обращения", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Текст сообщения", exact: true })).toHaveValue("Internal Beta note");
+  const refresh = page.getByRole("button", { name: "Обновить", exact: true });
+  await refresh.click();
+  await expect(refresh).toBeEnabled();
+  await expect(page.getByRole("textbox", { name: "Текст сообщения", exact: true })).toHaveValue("Internal Beta note");
   await page.getByRole("button", { name: "Сохранить заметку", exact: true }).click();
   await expect(page.getByText("Внутренняя заметка: Internal Beta note", { exact: true })).toBeVisible();
   await page.getByRole("combobox", { name: /Тип сообщения/ }).selectOption("reply");

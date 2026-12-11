@@ -27,11 +27,20 @@ test("@browser extension reports read the live API and platform limits persist",
     const response = page.waitForResponse((result) => result.url() === `${apiOrigin}/api/v1/analytics/sla` && result.ok());
     await signIn(page, tenantEmail, password);
     expect(await (await response).json()).toEqual({ open: 0, breached: 0, compliant: 0 });
+    await page.getByRole("navigation", { name: "Основное меню" }).getByRole("button", { name: "Обзор", exact: true }).click();
     await expect(page.getByText("Нет данных по SLA.")).toBeVisible();
     await expect(page.getByText("Инцидентов пока нет.")).toBeVisible();
     await expect(page.getByText("Жалоб пока нет.")).toBeVisible();
+    await page.getByRole("navigation", { name: "Основное меню" }).getByRole("button", { name: "База знаний", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Импорт документов" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Компании платформы" })).toHaveCount(0);
+
+    await expect(page.getByRole("region", { name: "Обзор показателей" })).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await page.getByRole("button", { name: "Выйти", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Вход", exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Вход", exact: true })).toBeVisible();
 
     const email = `platform-${randomUUID()}@example.org`;
     execFileSync("uv", ["run", "--frozen", "python", "-c", `

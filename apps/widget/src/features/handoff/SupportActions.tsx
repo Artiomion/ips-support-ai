@@ -1,8 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { ApiError } from "../../../../../packages/api-client/src/client";
 import type { components } from "../../../../../packages/api-client/src/generated";
 import { createPoller } from "../chat/controller";
 type Ticket = components["schemas"]["TicketSummary"];
+const ticketStatus = {
+  new: "Заявка создана",
+  waiting_specialist: "Ожидаем специалиста",
+  in_progress: "Специалист работает над обращением",
+  waiting_customer: "Специалист ожидает вашего ответа",
+  resolved: "Специалист отметил обращение решённым. Подтвердите или откройте его снова.",
+  closed: "Обращение закрыто",
+};
 export type SupportApi = {
   handoff: (conversationId: string) => Promise<Ticket>; ticket: (ticketId: string) => Promise<Ticket>;
   confirm: (ticketId: string) => Promise<Ticket>; reopen: (ticketId: string) => Promise<Ticket>;
@@ -11,6 +21,8 @@ export type SupportApi = {
   conversationTicket: (conversationId: string) => Promise<Ticket | null>;
 };
 export function SupportActions({ api, conversationId, open, ticketId, onTicket, botMode = true, onAiConfirmed, restore = false }: { api: SupportApi; conversationId: string; open: boolean; ticketId: string | null; onTicket: (id: string | null) => void; botMode?: boolean; onAiConfirmed?: () => void; restore?: boolean }) {
+  const scoreId = useId();
+  const emailId = useId();
   const [ticket, setTicket] = useState<Ticket | null>(null); const [busy, setBusy] = useState(false); const busyRef = useRef(false);
   const [error, setError] = useState(""); const [pollError, setPollError] = useState(""); const [notice, setNotice] = useState(""); const [email, setEmail] = useState(""); const [score, setScore] = useState("");
   const generation = useRef(0); const [rated, setRated] = useState(false); const [aiConfirmed, setAiConfirmed] = useState(false);
@@ -80,17 +92,51 @@ export function SupportActions({ api, conversationId, open, ticketId, onTicket, 
   }
   const handoff = () => run(async (isCurrent) => { const value = await api.handoff(conversationId); if (value.conversation_id !== conversationId) throw new Error("Conversation mismatch"); if (isCurrent()) { setTicket(value); onTicket(value.id); } });
   const change = (operation: (id: string) => Promise<Ticket>) => run(async (isCurrent) => { if (ticket) { const value = await operation(ticket.id); if (value.conversation_id !== conversationId) throw new Error("Conversation mismatch"); if (isCurrent()) setTicket(value); } });
-  return <section aria-label="Действия с обращением"><h2>Помощь специалиста</h2>
-    {error && <p role="alert">{error}</p>}{pollError && <p role="alert">{pollError}</p>}{notice && <p role="status">{notice}</p>}
-    {recovery === "loading" && <p role="status">Проверяем состояние заявки…</p>}
-    {recovery === "error" && <><p role="alert">Не удалось восстановить состояние заявки.</p><button type="button" onClick={() => setRecoveryAttempt((value) => value + 1)}>Повторить проверку заявки</button></>}
-    {!ticketId && !ticket && recovery === "ready" && <button type="button" disabled={busy} onClick={() => { void handoff(); }}>Позвать специалиста</button>}
-    {recovery === "ready" && ticketId && !ticket && <p role="status">Загружаем состояние заявки…</p>}
-    {recovery === "ready" && ticket && <><p role="status">{{ new: "Заявка создана", waiting_specialist: "Ожидаем специалиста", in_progress: "Специалист работает над обращением", waiting_customer: "Специалист ожидает вашего ответа", resolved: "Специалист отметил обращение решённым. Подтвердите или откройте его снова.", closed: "Обращение закрыто" }[ticket.status]}</p>
-      {ticket.status === "resolved" && <><button type="button" disabled={busy} onClick={() => { void change(api.confirm); }}>Подтвердить решение</button><button type="button" disabled={busy} onClick={() => { void change(api.reopen); }}>Проблема не решена</button></>}
-      {ticket.status === "closed" && !rated && <form onSubmit={(e) => { void sendRating(e); }}><label>Оценка от 1 до 5 <input type="number" min="1" max="5" step="1" required value={score} onChange={(e) => setScore(e.target.value)} /></label><button disabled={busy}>Отправить оценку</button></form>}
-    </>}
-    {!ticketId && !ticket && botMode && !aiConfirmed && <button type="button" disabled={busy} onClick={() => { void run(async (isCurrent) => { await api.confirmAi(conversationId); if (isCurrent()) { setAiConfirmed(true); onAiConfirmed?.(); setNotice("Решение подтверждено."); } }); }}>Подтвердить ответ помощника</button>}
-    <form onSubmit={(e) => { void sendEmail(e); }}><label>Email для продолжения <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label><button disabled={busy}>Получить ссылку</button></form>
-  </section>;
+  return (
+    <VStack as="section" gap={2} className="widget-support" aria-label="Действия с обращением">
+      {error && <p className="widget-alert" role="alert">{error}</p>}
+      {pollError && <p className="widget-alert" role="alert">{pollError}</p>}
+      {notice && <p className="widget-notice" role="status">{notice}</p>}
+      {recovery === "loading" && <p className="widget-queue" role="status">Проверяем состояние заявки…</p>}
+      {recovery === "error" && <>
+        <p className="widget-alert" role="alert">Не удалось восстановить состояние заявки.</p>
+        <Button size="sm" label="Повторить проверку заявки" onClick={() => setRecoveryAttempt((value) => value + 1)} />
+      </>}
+      {!ticketId && !ticket && recovery === "ready" && (
+        <Button size="sm" className="widget-handoff" label="Позвать специалиста" isDisabled={busy} onClick={() => { void handoff(); }} />
+      )}
+      {recovery === "ready" && ticketId && !ticket && <p className="widget-queue" role="status">Загружаем состояние заявки…</p>}
+      {recovery === "ready" && ticket && <>
+        <p className="widget-queue" role="status">{ticketStatus[ticket.status]}</p>
+        {ticket.status === "resolved" && <HStack gap={2} className="widget-chat-actions">
+          <Button size="sm" label="Подтвердить решение" isDisabled={busy} onClick={() => { void change(api.confirm); }} />
+          <Button size="sm" label="Проблема не решена" isDisabled={busy} onClick={() => { void change(api.reopen); }} />
+        </HStack>}
+        {ticket.status === "closed" && !rated && <form onSubmit={(event) => { void sendRating(event); }}>
+          <label htmlFor={scoreId} className="widget-label">Оценка от 1 до 5</label>
+          <HStack gap={2}>
+            <input id={scoreId} className="widget-input" type="number" min="1" max="5" step="1" required
+              value={score} onChange={(event) => setScore(event.target.value)} />
+            <Button type="submit" size="sm" label="Отправить оценку" isDisabled={busy} />
+          </HStack>
+        </form>}
+      </>}
+      {!ticketId && !ticket && botMode && !aiConfirmed && (
+        <Button size="sm" className="widget-support-action" label="Подтвердить ответ помощника" isDisabled={busy} onClick={() => {
+          void run(async (isCurrent) => {
+            await api.confirmAi(conversationId);
+            if (isCurrent()) { setAiConfirmed(true); onAiConfirmed?.(); setNotice("Решение подтверждено."); }
+          });
+        }} />
+      )}
+      <form className="widget-email" onSubmit={(event) => { void sendEmail(event); }}>
+        <label htmlFor={emailId} className="widget-label">Email для продолжения</label>
+        <HStack gap={2}>
+          <input id={emailId} className="widget-input" type="email" required autoComplete="email"
+            value={email} onChange={(event) => setEmail(event.target.value)} />
+          <Button type="submit" size="sm" label="Получить ссылку" isDisabled={busy} />
+        </HStack>
+      </form>
+    </VStack>
+  );
 }

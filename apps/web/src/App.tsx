@@ -1,4 +1,9 @@
-import { Routes } from "./routes";
+import { WidgetPreview } from "./features/admin/WidgetPreview";
+import { apiOrigin, Routes, widgetOrigin } from "./routes";
+
 export default function App() {
-  return <main><h1>ИПС — поддержка</h1><Routes /></main>;
+  if (window.location.pathname === "/widget-preview") {
+    return <WidgetPreview apiOrigin={apiOrigin} widgetOrigin={widgetOrigin} />;
+  }
+  return <Routes />;
 }
