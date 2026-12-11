@@ -20,6 +20,7 @@ from ips.core.ports import CustomerPrincipal, Reservation
 from ips.knowledge.repository import KnowledgeRepository
 from ips.knowledge.retrieval import PostgresKnowledgeSearch
 from ips.knowledge.schemas import ArticleInput
+from ips.tickets.locks import lock_handoff_memberships
 
 FIXTURES = json.loads(
     (Path(__file__).parents[1] / "fixtures" / "ai-cases.json").read_text(encoding="utf-8")
@@ -178,7 +179,13 @@ def test_eval_cases(demo, case):
         if case["id"] == "human_request":
             ports.tickets.escalate(db, principal, conversation, "customer request", None, "normal")
     worker = Orchestrator(
-        sessions, budget, search, provider, tickets=ports.tickets, tenant_id=principal.tenant_id
+        sessions,
+        budget,
+        search,
+        provider,
+        tickets=ports.tickets,
+        tenant_id=principal.tenant_id,
+        handoff_guard=lock_handoff_memberships,
     )
     if case["id"] == "race":
         with ThreadPoolExecutor(max_workers=1) as pool:
