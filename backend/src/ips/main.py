@@ -22,9 +22,11 @@ from ips.platform.email_links import router as email_links_router
 from ips.platform.members import router as members_router
 from ips.platform.router import router as auth_router
 from ips.platform.settings import router as settings_router
+from ips.platform.superadmin import router as superadmin_router
 from ips.platform.widget_api import public_router, staff_router
 from ips.platform.widget_cors import widget_cors
 from ips.tickets.analytics import router as analytics_router
+from ips.tickets.incidents import router as incidents_router
 from ips.tickets.ratings import router as ratings_router
 from ips.tickets.router import router as tickets_router
 from ips.tickets.router import staff_router as tickets_staff_router
@@ -40,6 +42,7 @@ def create_app(settings: Settings | None = None, ports: object = None) -> FastAP
     app.include_router(audit_router)
     app.include_router(settings_router)
     app.include_router(auth_router)
+    app.include_router(superadmin_router)
     app.include_router(members_router)
     app.include_router(staff_router)
     app.include_router(public_router)
@@ -48,6 +51,7 @@ def create_app(settings: Settings | None = None, ports: object = None) -> FastAP
     app.include_router(tickets_staff_router)
     app.include_router(ratings_router)
     app.include_router(analytics_router)
+    app.include_router(incidents_router)
     app.include_router(sla_router)
     app.include_router(conversations_public_router)
     app.include_router(conversations_staff_router)

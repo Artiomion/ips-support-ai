@@ -149,7 +149,9 @@ def update_organization(
 
 @router.get("/capabilities", operation_id="getStaffCapabilities", response_model=Capabilities)
 def staff_capabilities(ctx: Annotated[TenantContext, Depends(tenant_context)]):
-    return Capabilities(features=["txt_import"], ai_provider="fake", vision_supported=False)
+    return Capabilities(
+        features=["txt_import", "sla", "incidents"], ai_provider="fake", vision_supported=False
+    )
 
 
 @router.get(

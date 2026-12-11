@@ -38,6 +38,8 @@ class AuditEventPage(BaseModel):
 def record(db: Session, tenant_id: UUID, actor_id: UUID, action: str, object_id: UUID | None):
     allowed = {
         "organization.update",
+        "platform.limits.update",
+        "incident.decide",
         "widget.create",
         "widget.update",
         "member.invite",
