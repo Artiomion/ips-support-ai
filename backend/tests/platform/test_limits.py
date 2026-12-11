@@ -61,7 +61,12 @@ def test_settings_capabilities_and_audit_through_actual_app():
         assert updated_member.status_code == 200
         capabilities = client.get("/api/v1/capabilities")
         assert capabilities.status_code == 200
-        assert set(capabilities.json()["features"]) == {"txt_import", "sla", "incidents"}
+        assert set(capabilities.json()["features"]) == {
+            "txt_import",
+            "document_import",
+            "sla",
+            "incidents",
+        }
         audit = client.get("/api/v1/audit")
         assert audit.status_code == 200 and any(
             item["action"] == "organization.update" for item in audit.json()["items"]

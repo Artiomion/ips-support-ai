@@ -734,11 +734,29 @@ def test_demo_runner_uses_configured_budget(scenario):
             )
 
 
-def test_runner_rejects_unintegrated_provider():
-    from ips.main import create_app
+def test_http_runner_requires_configuration():
+    with pytest.raises(ValueError, match="HTTP AI requires AI_API_KEY and AI_MODEL"):
+        Settings(ai_runner_enabled=True, ai_provider="http")
 
-    with pytest.raises(ValueError, match="only the fake"):
-        create_app(Settings(ai_runner_enabled=True, ai_provider="openai"))
+
+def test_runner_selects_configured_http_provider():
+    from ips.ai.http_provider import OpenAIProvider
+    from ips.core.composition import default_ports, demo_ai_runner
+
+    settings = Settings(
+        ai_runner_enabled=True,
+        ai_provider="http",
+        ai_api_key="test-key",
+        ai_model="test-model",
+        ai_vision_supported=True,
+    )
+    engine = create_engine(settings.database_url)
+    try:
+        worker = demo_ai_runner(engine, default_ports(), settings).orchestrator
+        assert isinstance(worker.guardrails.provider, OpenAIProvider)
+        assert worker.vision_supported is True and worker.demo is False
+    finally:
+        engine.dispose()
 
 
 def test_guardrails_fall_back_to_handoff_without_public_sources(scenario):

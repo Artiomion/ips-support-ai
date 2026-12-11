@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 
+from ips.conversations.attachments import router as attachments_router
 from ips.conversations.outcomes import router as outcomes_router
 from ips.conversations.router import public_router as conversations_public_router
 from ips.conversations.router import staff_router as conversations_staff_router
@@ -16,6 +17,7 @@ from ips.core.config import Settings
 from ips.core.errors import install_error_handlers
 from ips.core.rate_limit import PostgresRateLimiter, request_category
 from ips.core.usage import PostgresUsageBudget
+from ips.knowledge.parsers import DocumentImportRunner
 from ips.knowledge.router import router as knowledge_router
 from ips.platform.audit import router as audit_router
 from ips.platform.email_links import router as email_links_router
@@ -56,6 +58,7 @@ def create_app(settings: Settings | None = None, ports: object = None) -> FastAP
     app.include_router(conversations_public_router)
     app.include_router(conversations_staff_router)
     app.include_router(outcomes_router)
+    app.include_router(attachments_router)
     app.include_router(knowledge_router)
     engine = create_engine(
         settings.database_url, pool_pre_ping=True, connect_args={"connect_timeout": 2}
@@ -130,19 +133,21 @@ def create_app(settings: Settings | None = None, ports: object = None) -> FastAP
 def configure_ai_lifespan(app, settings):
     from contextlib import asynccontextmanager
 
-    if settings.ai_runner_enabled and settings.ai_provider != "fake":
-        raise ValueError("AI runner currently supports only the fake demonstration provider")
-
     @asynccontextmanager
     async def lifespan(app):
-        if settings.ai_runner_enabled:
-            app.state.ai_runner = demo_ai_runner(app.state.engine, app.state.ports)
-            app.state.ai_runner.start()
+        document_runner = DocumentImportRunner(app.state.engine)
+        document_runner.start()
+        ai_runner = None
         try:
+            if settings.ai_runner_enabled:
+                ai_runner = demo_ai_runner(app.state.engine, app.state.ports, settings)
+                app.state.ai_runner = ai_runner
+                ai_runner.start()
             yield
         finally:
-            if settings.ai_runner_enabled:
-                app.state.ai_runner.stop()
+            await run_in_threadpool(document_runner.stop)
+            if ai_runner is not None:
+                await run_in_threadpool(ai_runner.stop)
             app.state.engine.dispose()
 
     app.router.lifespan_context = lifespan

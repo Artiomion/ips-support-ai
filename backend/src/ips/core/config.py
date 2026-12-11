@@ -21,7 +21,20 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     session_secret: str = "development-only-change-me-before-production"
     ai_runner_enabled: bool = False
-    ai_provider: str = "fake"
+    ai_provider: Literal["fake", "http"] = "fake"
+    ai_api_key: SecretStr = SecretStr("")
+    ai_model: str = ""
+    ai_vision_supported: bool = False
+
+    @model_validator(mode="after")
+    def validate_ai(self):
+        if (
+            self.ai_runner_enabled
+            and self.ai_provider == "http"
+            and (not self.ai_api_key.get_secret_value() or not self.ai_model.strip())
+        ):
+            raise ValueError("HTTP AI requires AI_API_KEY and AI_MODEL")
+        return self
 
     @model_validator(mode="after")
     def validate_production(self):

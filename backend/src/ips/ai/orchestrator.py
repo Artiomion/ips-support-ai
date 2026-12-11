@@ -10,6 +10,7 @@ from ips.ai.guardrails import SafeCustomerAssistant, fallback
 from ips.ai.history import CustomerContext
 from ips.ai.provider import ProviderFailure
 from ips.ai.rules import validated_answer
+from ips.conversations.attachments import images_for_message
 from ips.core.ports import CustomerPrincipal, Usage
 
 
@@ -30,6 +31,7 @@ class Orchestrator:
         self.budget = budget
         self.customer_context = CustomerContext(sessions, search)
         self.guardrails = SafeCustomerAssistant(self.customer_context, provider)
+        self.vision_supported = getattr(provider, "supports_vision", False)
         self.tickets = tickets
         self.handoff_guard = handoff_guard
         self.demo = demo
@@ -218,8 +220,19 @@ class Orchestrator:
             question, history, snippets = self.customer_context.prepare(
                 principal, run["conversation_id"], run["input_message_id"]
             )
+            images = []
+            if self.vision_supported and snippets:
+                with self.sessions() as db:
+                    images = images_for_message(
+                        db,
+                        principal,
+                        run["conversation_id"],
+                        run["input_message_id"],
+                        vision_supported=True,
+                    )
             answer = validated_answer(
-                self.guardrails.answer_or_raise(question, history, snippets), snippets
+                self.guardrails.answer_or_raise(question, history, snippets, images=images),
+                snippets,
             )
             finished = self._finish(run, "completed", result=answer, sources=snippets)
             failed = False

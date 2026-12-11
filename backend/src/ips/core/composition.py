@@ -6,6 +6,7 @@ from uuid import uuid4
 from ips.conversations.events import QueuedStaffReplyNotifications
 from ips.conversations.outcomes import OutcomeConversationService
 from ips.conversations.repository import ConversationRepository
+from ips.core.config import Settings
 from ips.tickets.service import TicketService
 
 
@@ -18,14 +19,12 @@ def default_ports():
     )
 
 
-def demo_ai_runner(engine, ports):
-    """Compose the explicitly enabled offline demonstration worker.
-
-    Use B06's quota service when available; otherwise the demo is unmetered.
-    """
+def demo_ai_runner(engine, ports, settings: Settings | None = None):
+    """Compose the configured AI worker and use B06 quota enforcement."""
     from sqlalchemy.orm import sessionmaker
 
     from ips.ai.fake import FakeLLMProvider
+    from ips.ai.http_provider import OpenAIProvider
     from ips.ai.orchestrator import Orchestrator
     from ips.ai.runner import AIRunner
     from ips.core.ports import Reservation
@@ -39,14 +38,24 @@ def demo_ai_runner(engine, ports):
         def settle(self, reservation, usage, failed):
             pass
 
+    settings = settings or Settings()
+    provider = (
+        OpenAIProvider(
+            api_key=settings.ai_api_key.get_secret_value(),
+            model=settings.ai_model,
+            vision_supported=settings.ai_vision_supported,
+        )
+        if settings.ai_provider == "http"
+        else FakeLLMProvider()
+    )
     sessions = sessionmaker(engine)
     worker = Orchestrator(
         sessions,
         getattr(ports, "usage_budget", None) or DemoBudget(),
         PostgresKnowledgeSearch(sessions),
-        FakeLLMProvider(),
+        provider,
         tickets=ports.tickets,
         handoff_guard=lock_handoff_memberships,
-        demo=True,
+        demo=settings.ai_provider == "fake",
     )
     return AIRunner(worker, engine)

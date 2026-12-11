@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:17
+    image: pgvector/pgvector:pg17
     environment:
       POSTGRES_USER: ips
       POSTGRES_PASSWORD: ips
@@ -39,6 +39,7 @@ services:
       AI_RUNNER_ENABLED: ${AI_RUNNER_ENABLED:-true}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_VISION_SUPPORTED: ${AI_VISION_SUPPORTED:-false}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_FROM: ${SMTP_FROM:-support@example.invalid}
