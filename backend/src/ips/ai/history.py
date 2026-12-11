@@ -96,13 +96,17 @@ class CustomerContext:
                     db.execute(
                         text(
                             """SELECT a.id AS article_id,r.version AS revision,r.title,
-                    left(ts_headline('simple',r.body,plainto_tsquery('simple',:query),
-                         'StartSel="", StopSel="", MaxWords=35, MinWords=15'),2000) AS text
+                    CASE WHEN CAST(:retrieved AS text)<>'' AND strpos(r.body,:retrieved)>0
+                      THEN CAST(:retrieved AS text)
+                      ELSE left(ts_headline('simple',r.body,plainto_tsquery('simple',:query),
+                           'StartSel="", StopSel="", MaxWords=35, MinWords=15'),2000)
+                    END AS text
                     """
                             + _PUBLIC_SOURCE
                         ),
                         {
                             "query": question[:4000],
+                            "retrieved": candidate.text[:2000],
                             "tenant": principal.tenant_id,
                             "widget": principal.widget_id,
                             "article": candidate.article_id,

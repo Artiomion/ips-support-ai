@@ -4,14 +4,16 @@ import base64
 import json
 import math
 import os
+from itertools import batched
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pydantic import ValidationError
 
-from ips.ai.prompts import INSTRUCTIONS, prepare_customer_prompt
+from ips.ai.prompts import INSTRUCTIONS, SECRET_PATTERN, prepare_customer_prompt
 from ips.ai.provider import AnswerInput, AnswerResult, Citation, ProviderFailure
 from ips.conversations.attachments import AttachmentFailure, validate_image
+from ips.knowledge.embeddings import EmbeddingFailure, vector_literal
 
 _URL = "https://api.openai.com/v1/responses"
 _MAX_RESPONSE_BYTES = 1_048_576
@@ -49,7 +51,7 @@ class OpenAIProvider:
 
     @classmethod
     def from_env(cls):
-        if os.environ.get("AI_PROVIDER", "fake") != "openai":
+        if os.environ.get("AI_PROVIDER", "fake") not in {"http", "openai"}:
             raise ProviderFailure("not_configured")
         return cls(api_key=os.environ.get("AI_API_KEY", ""), model=os.environ.get("AI_MODEL", ""))
 
@@ -155,3 +157,40 @@ class OpenAIProvider:
                 reason="no_verified_citations",
             )
         return answer.model_copy(update={"citations": citations})
+
+
+class OpenAIEmbeddingProvider:
+    """Optional bounded remote embeddings for public knowledge and retrieval queries."""
+
+    def __init__(self, *, api_key: str, model: str, dimension: int, transport=None):
+        self._api_key = api_key
+        self.model = model
+        self.dimension = dimension
+        self._transport = transport or _transport
+
+    def embed(self, value: str) -> list[float]:
+        return self.embed_many([value])[0]
+
+    def embed_many(self, values: list[str]) -> list[list[float]]:
+        if any(not value.strip() or SECRET_PATTERN.search(value) for value in values):
+            raise EmbeddingFailure("invalid_input")
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
+        vectors = []
+        for batch in batched(values, 8):
+            try:
+                result = self._transport(
+                    "https://api.openai.com/v1/embeddings",
+                    headers,
+                    {"model": self.model, "input": list(batch), "dimensions": self.dimension},
+                    8.0,
+                )
+                rows = sorted(result["data"], key=lambda item: item["index"])
+                if [row["index"] for row in rows] != list(range(len(batch))):
+                    raise ValueError
+                for row in rows:
+                    vector = row["embedding"]
+                    vector_literal(vector, self.dimension)
+                    vectors.append(vector)
+            except Exception:  # noqa: BLE001 - never include private text or provider data in errors.
+                raise EmbeddingFailure("embedding_unavailable") from None
+        return vectors

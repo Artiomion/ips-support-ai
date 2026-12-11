@@ -1,14 +1,13 @@
 """Safety boundary for customer AI calls; no provider can access tools here."""
 
 import logging
-import re
 
+from ips.ai.prompts import SECRET_PATTERN
 from ips.ai.provider import ProviderFailure
 from ips.core.ports import AnswerInput, AnswerResult
 
 logger = logging.getLogger(__name__)
 _SAFE_CODES = {"provider_unavailable", "rate_limited", "invalid_response", "invalid_timeout"}
-_SECRET_PATTERN = re.compile(r"(?i)(?:\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\bsk-[A-Za-z0-9_-]{16,})")
 
 
 def fallback(reason):
@@ -49,7 +48,7 @@ class SafeCustomerAssistant:
         inputs = [question]
         inputs.extend(row.get("text", "") for row in history if isinstance(row, dict))
         inputs.extend(value for item in snippets for value in (item.title, item.text))
-        if any(isinstance(value, str) and _SECRET_PATTERN.search(value) for value in inputs):
+        if any(isinstance(value, str) and SECRET_PATTERN.search(value) for value in inputs):
             return fallback("sensitive_input")
         data = AnswerInput(
             text=question,
@@ -66,9 +65,9 @@ class SafeCustomerAssistant:
             if (
                 not answer.text.strip()
                 or len(answer.text) > 8000
-                or _SECRET_PATTERN.search(answer.text)
-                or _SECRET_PATTERN.search(answer.reason or "")
-                or _SECRET_PATTERN.search(answer.category or "")
+                or SECRET_PATTERN.search(answer.text)
+                or SECRET_PATTERN.search(answer.reason or "")
+                or SECRET_PATTERN.search(answer.category or "")
                 or any((c.article_id, c.revision, c.title) not in allowed for c in answer.citations)
                 or (not answer.needs_human and not answer.citations)
             ):

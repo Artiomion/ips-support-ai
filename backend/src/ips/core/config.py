@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
     ai_vision_supported: bool = False
+    ai_embedding_model: str = Field(default="", max_length=100)
+    ai_embedding_dimension: int = Field(default=1536, ge=1, le=2000)
 
     @model_validator(mode="after")
     def validate_ai(self):
@@ -34,6 +36,8 @@ class Settings(BaseSettings):
             and (not self.ai_api_key.get_secret_value() or not self.ai_model.strip())
         ):
             raise ValueError("HTTP AI requires AI_API_KEY and AI_MODEL")
+        if self.ai_embedding_model and (self.ai_provider != "http" or not self.ai_runner_enabled):
+            raise ValueError("Embeddings require the enabled HTTP AI provider")
         return self
 
     @model_validator(mode="after")

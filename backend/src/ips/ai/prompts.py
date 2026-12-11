@@ -1,10 +1,13 @@
 """Prepare a bounded customer prompt from already-authorized retrieval results."""
 
 import json
+import re
 
 from pydantic import ValidationError
 
 from ips.ai.provider import AnswerInput, Citation
+
+SECRET_PATTERN = re.compile(r"(?i)(?:\bBearer\s+[A-Za-z0-9._~+/-]{16,}|\bsk-[A-Za-z0-9_-]{16,})")
 
 INSTRUCTIONS = (
     "Answer the customer's question using only the supplied knowledge snippets. "

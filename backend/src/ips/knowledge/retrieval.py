@@ -1,10 +1,10 @@
-"""Tenant and widget scoped PostgreSQL full-text search."""
+"""Tenant and widget scoped PostgreSQL vector and full-text search."""
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from ips.core.ports import KnowledgeSnippet
-from ips.knowledge.embeddings import vector_literal
+from ips.knowledge.embeddings import EmbeddingFailure, vector_literal
 
 
 class KnowledgeSearchFailure(Exception):
@@ -25,7 +25,7 @@ class PostgresKnowledgeSearch:
         if self._embedding_provider is not None:
             try:
                 vector = self._embedding_provider.embed(query)
-                return self.semantic_search(
+                results = self.semantic_search(
                     tenant_id,
                     widget_id,
                     vector,
@@ -34,8 +34,11 @@ class PostgresKnowledgeSearch:
                     audience=audience,
                     limit=limit,
                 )
-            except Exception:  # noqa: BLE001 - avoid disclosing provider responses or credentials.
-                raise KnowledgeSearchFailure("search_unavailable") from None
+                if results:
+                    return results
+            except (EmbeddingFailure, KnowledgeSearchFailure):
+                # Search remains available before indexing and during a provider outage.
+                pass
         # Until B adds widget_sections, no content is authorized for a widget.
         try:
             with self._session_factory() as db:

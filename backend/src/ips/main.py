@@ -14,12 +14,12 @@ from ips.conversations.complaints import router as complaints_router
 from ips.conversations.outcomes import router as outcomes_router
 from ips.conversations.router import public_router as conversations_public_router
 from ips.conversations.router import staff_router as conversations_staff_router
-from ips.core.composition import default_ports, demo_ai_runner
+from ips.core.composition import configured_embeddings, default_ports, demo_ai_runner
 from ips.core.config import Settings
 from ips.core.errors import install_error_handlers
 from ips.core.rate_limit import PostgresRateLimiter, request_category
 from ips.core.usage import PostgresUsageBudget
-from ips.knowledge.parsers import DocumentImportRunner
+from ips.knowledge.parsers import KnowledgeJobRunner
 from ips.knowledge.router import router as knowledge_router
 from ips.knowledge.suggestions import router as suggestions_router
 from ips.platform.audit import router as audit_router
@@ -141,8 +141,8 @@ def configure_ai_lifespan(app, settings):
 
     @asynccontextmanager
     async def lifespan(app):
-        document_runner = DocumentImportRunner(app.state.engine)
-        document_runner.start()
+        knowledge_runner = KnowledgeJobRunner(app.state.engine, configured_embeddings(settings))
+        knowledge_runner.start()
         ai_runner = None
         try:
             if settings.ai_runner_enabled:
@@ -151,7 +151,7 @@ def configure_ai_lifespan(app, settings):
                 ai_runner.start()
             yield
         finally:
-            await run_in_threadpool(document_runner.stop)
+            await run_in_threadpool(knowledge_runner.stop)
             if ai_runner is not None:
                 await run_in_threadpool(ai_runner.stop)
             app.state.engine.dispose()

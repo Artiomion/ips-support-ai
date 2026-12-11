@@ -5,13 +5,15 @@ import multiprocessing
 from dataclasses import dataclass
 from io import BytesIO
 from threading import Event, Thread
+from time import monotonic
 from uuid import UUID
 from zipfile import ZipFile
 
 from sqlalchemy import text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from ips.core.worker import Worker
+from ips.knowledge.embeddings import enqueue_unindexed_articles, index_embeddings_job
 from ips.knowledge.repository import KnowledgeRepository
 from ips.knowledge.schemas import ArticleInput
 
@@ -244,11 +246,12 @@ def process_document_import(engine, payload):
         )
 
 
-class DocumentImportRunner:
-    """Run B09 document jobs for the lifetime of the API."""
+class KnowledgeJobRunner:
+    """Process document imports and optional embedding jobs while the API runs."""
 
-    def __init__(self, engine, poll_seconds=1.0):
+    def __init__(self, engine, embedding_provider=None, poll_seconds=1.0):
         self.engine, self.poll_seconds = engine, poll_seconds
+        self.embedding_provider = embedding_provider
         self.stop_event = Event()
         self.thread = None
 
@@ -263,12 +266,25 @@ class DocumentImportRunner:
         def handle(job, _mark_sending):
             process_document_import(self.engine, {**job.payload, "tenant_id": str(job.tenant_id)})
 
-        worker = Worker(self.engine, {"document_import": handle})
+        handlers = {"document_import": handle}
+        provider = self.embedding_provider
+        if provider is not None:
+            sessions = sessionmaker(self.engine)
+
+            def handle_embedding(job, _mark_sending):
+                index_embeddings_job(sessions, job, provider)
+
+            handlers["knowledge_embedding"] = handle_embedding
+        worker = Worker(self.engine, handlers)
+        next_scan = 0.0
         while not self.stop_event.is_set():
             try:
+                if provider is not None and monotonic() >= next_scan:
+                    enqueue_unindexed_articles(self.engine, provider)
+                    next_scan = monotonic() + 30
                 worked = worker.run_once()
             except Exception:  # noqa: BLE001 - do not log file contents or private database details.
-                logger.warning("Document import worker failed")
+                logger.warning("Knowledge worker could not process a job")
                 worked = False
             if not worked:
                 self.stop_event.wait(self.poll_seconds)
