@@ -28,7 +28,7 @@ it("imports PDF as an internal draft and explains a missing text layer", async (
   const file = new File(["text"], "scan.pdf", { type: "application/pdf" });
   fireEvent.change(screen.getByLabelText("Файл для импорта"), { target: { files: [file] } });
   fireEvent.change(screen.getByLabelText("Раздел импорта"), { target: { value: "s1" } });
-  fireEvent.click(screen.getByRole("button", { name: "Загрузить документ" }));
+  fireEvent.submit(screen.getByRole("button", { name: "Загрузить документ" }).closest("form")!);
   expect(await screen.findByText(/в PDF нет извлекаемого текста/)).toBeTruthy();
   expect(api.importFile).toHaveBeenCalledWith(file, "s1", "internal");
 });

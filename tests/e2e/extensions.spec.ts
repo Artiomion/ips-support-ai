@@ -13,7 +13,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Войти", exact: true }).click();
 }
 
-test("@browser extension reports read the live API and platform limits persist", async ({ page, browser, playwright }) => {
+test("@browser extension reports read the live API and platform limits persist", async ({ page, browser, playwright, viewport, isMobile, hasTouch }) => {
   const tenantEmail = `extension-${randomUUID()}@example.org`;
   const password = randomUUID();
   const name = `Extension ${randomUUID()}`;
@@ -50,7 +50,7 @@ with create_engine(Settings().database_url).begin() as conn:
         {"id": uuid4(), "email": email, "hash": hasher.hash(password)},
     )
 `], { cwd: "backend", input: JSON.stringify([email, password]) });
-    const platform = await browser.newPage();
+    const platform = await browser.newPage({ viewport, isMobile, hasTouch });
     try {
       const aggregates = platform.waitForResponse((result) =>
         new URL(result.url()).pathname === "/api/v1/platform/organizations" && result.ok()
