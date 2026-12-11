@@ -28,7 +28,8 @@ docker compose -f infra/compose.yaml up -d --wait postgres
 Из `backend/`: `uv sync --frozen`, затем `uv run alembic upgrade head`.
 Из корня: `npm ci`, `npx playwright install chromium` и `npm run test:e2e`.
 Playwright сам запускает backend на `127.0.0.1:8000`, панель на
-`127.0.0.1:5173` и виджет на `127.0.0.1:5174`; порты должны быть свободны.
+`127.0.0.1:5173` и виджет на `127.0.0.1:5174`; порты должны быть свободны. Для другого набора портов задайте
+`E2E_API_PORT`, `E2E_PANEL_PORT` и `E2E_WIDGET_PORT`.
 Для теста включается встроенный fake AI runner. Сервер проверяется через
 `/health/ready`. Для локального Linux могут понадобиться зависимости браузера:
 `npx playwright install --with-deps chromium`.

@@ -7,7 +7,11 @@ type Login = components["schemas"]["LoginInput"];
 type Register = components["schemas"]["RegisterInput"];
 export type AuthApi = { session: () => Promise<Session>; login: (body: Login) => Promise<Session>; register: (body: Register) => Promise<Session> };
 
-export function AuthApp({ api, renderTenant }: { api: AuthApi; renderTenant?: (session: components["schemas"]["TenantStaffSession"]) => ReactNode }) {
+export function AuthApp({ api, renderTenant, renderPlatform }: {
+  api: AuthApi;
+  renderTenant?: (session: components["schemas"]["TenantStaffSession"]) => ReactNode;
+  renderPlatform?: (session: components["schemas"]["PlatformSession"]) => ReactNode;
+}) {
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(true);
   const [registering, setRegistering] = useState(false);
@@ -44,7 +48,7 @@ export function AuthApp({ api, renderTenant }: { api: AuthApi; renderTenant?: (s
     {session.scope === "tenant" && <li>Обращения</li>}
     {session.scope === "tenant" && session.role === "admin" && <li>Настройки компании</li>}
     {session.scope === "platform" && <li>Управление платформой</li>}
-  </ul></nav>{session.scope === "tenant" && renderTenant?.(session)}</>;
+  </ul></nav>{session.scope === "tenant" ? renderTenant?.(session) : renderPlatform?.(session)}</>;
   return <section><h2>{registering ? "Регистрация компании" : "Вход"}</h2>
     {error && <p role="alert">{error}</p>}
     <form onSubmit={submit}>

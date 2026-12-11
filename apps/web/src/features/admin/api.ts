@@ -3,8 +3,8 @@ import type { AdminApi } from "../admin/Administration";
 import type { KnowledgeApi } from "../knowledge/Knowledge";
 
 type Page<T> = { items: T[]; next_cursor: string | null };
-function required<T>(value: T | undefined): T { if (value === undefined) throw new Error("Пустой ответ сервера"); return value; }
-async function all<T>(load: (cursor?: string) => Promise<Page<T>>): Promise<T[]> {
+export function required<T>(value: T | undefined): T { if (value === undefined) throw new Error("Пустой ответ сервера"); return value; }
+export async function all<T>(load: (cursor?: string) => Promise<Page<T>>): Promise<T[]> {
   const result: T[] = []; const seen = new Set<string>(); let cursor: string | undefined;
   do { const page = await load(cursor); result.push(...page.items); cursor = page.next_cursor || undefined;
     if (cursor && seen.has(cursor)) throw new Error("Повтор курсора"); if (cursor) seen.add(cursor);

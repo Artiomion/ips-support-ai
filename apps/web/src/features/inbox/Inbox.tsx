@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError } from "../../../../../packages/api-client/src/client";
 import type { components } from "../../../../../packages/api-client/src/generated";
 
@@ -14,7 +14,7 @@ export type InboxApi = {
   send: (conversationId: string, body: components["schemas"]["StaffMessageInput"]) => Promise<Message>;
 };
 const labels: Record<Ticket["status"], string> = { new: "Новая", waiting_specialist: "Ожидает специалиста", in_progress: "В работе", waiting_customer: "Ожидает клиента", resolved: "Решена", closed: "Закрыта" };
-export function Inbox({ api }: { api: InboxApi }) {
+export function Inbox({ api, renderTools }: { api: InboxApi; renderTools?: (ticket: Ticket) => ReactNode }) {
   const [tickets, setTickets] = useState<Ticket[]>([]); const [cursor, setCursor] = useState<string | null>(null);
   const [filter, setFilter] = useState(""); const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true); const [queueError, setQueueError] = useState("");
@@ -84,6 +84,7 @@ export function Inbox({ api }: { api: InboxApi }) {
       {(["in_progress", "waiting_customer", "resolved"] as const).filter((status) => ticket.status !== status && ticket.status !== "closed" && ticket.status !== "new" && ticket.status !== "waiting_specialist" && ticket.status !== "resolved").map((status) => <button type="button" key={status} disabled={busy} onClick={() => { void mutate((current) => api.update(current.id, { expected_version: current.version, status })); }}>{labels[status]}</button>)}
       <h4>Переписка</h4>{messages.length === 0 && <p>Сообщений пока нет.</p>}<ul>{messages.map((message) => <li key={message.id} data-kind={message.kind} style={message.kind === "internal_note" ? { border: "2px solid #8a5800", background: "#fff3cd", padding: "0.5rem" } : undefined}><strong>{message.kind === "internal_note" ? "Внутренняя заметка" : message.kind === "customer" ? "Клиент" : message.kind === "specialist" ? "Специалист" : "Помощник"}</strong>: {message.text}</li>)}</ul>
       <form onSubmit={(event) => { void submit(event); }}><label>Тип сообщения <select value={internal ? "internal" : "reply"} onChange={(event) => setInternal(event.target.value === "internal")}><option value="reply">Ответ клиенту</option><option value="internal">Внутренняя заметка</option></select></label><p><label>Текст сообщения <textarea required maxLength={8000} value={text} onChange={(event) => setText(event.target.value)} /></label></p><button disabled={busy} type="submit">{internal ? "Сохранить заметку" : "Отправить ответ"}</button></form>
+      {renderTools?.(ticket)}
     </article>}
   </section>;
 }
