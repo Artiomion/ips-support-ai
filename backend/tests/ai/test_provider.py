@@ -57,7 +57,14 @@ def test_provider_filters_internal_and_unauthorized_citations(upstream, base_url
             ],
         )
 
-    provider = OpenAIProvider(api_key=api_key, model=model, transport=transport, upstream=upstream)
+    provider = OpenAIProvider(
+        api_key=api_key,
+        model=model,
+        transport=transport,
+        upstream=upstream,
+        max_output_tokens=1400 if upstream == "openrouter" else 700,
+        reasoning_effort="low" if upstream == "openrouter" else "",
+    )
     data = AnswerInput(
         text="refund",
         history=[{"kind": "internal_note", "text": "NOTE_SECRET"}],
