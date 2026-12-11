@@ -2,9 +2,7 @@ import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
 import type { components } from "../../packages/api-client/src/generated";
 
-const panelOrigin = "http://127.0.0.1:5173";
-const widgetOrigin = "http://127.0.0.1:5174";
-const apiOrigin = "http://127.0.0.1:8000";
+import { apiOrigin, panelOrigin, widgetOrigin } from "./origins";
 
 test("@browser customer receives a sourced answer and confirms a specialist's resolution", async ({ playwright, browser, page }) => {
   const credentials = { email: `core-${randomUUID()}@example.org`, password: randomUUID() };

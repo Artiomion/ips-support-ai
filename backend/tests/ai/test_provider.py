@@ -319,3 +319,27 @@ def test_postgres_fts_is_tenant_widget_and_visibility_scoped():
         finally:
             transaction.rollback()
     engine.dispose()
+
+
+def test_embedding_provider_checks_dimensions_and_excludes_secrets():
+    from ips.ai.http_provider import OpenAIEmbeddingProvider
+    from ips.knowledge.embeddings import EmbeddingFailure
+
+    requests = []
+
+    def transport(url, headers, payload, timeout):
+        requests.append(payload)
+        return {
+            "data": [{"index": 1, "embedding": [0.0, 1.0]}, {"index": 0, "embedding": [1.0, 0.0]}]
+        }
+
+    provider = OpenAIEmbeddingProvider(
+        api_key="synthetic", model="test-model", dimension=2, transport=transport
+    )
+    assert provider.embed_many(["first", "second"]) == [[1.0, 0.0], [0.0, 1.0]]
+    assert requests == [{"model": "test-model", "input": ["first", "second"], "dimensions": 2}]
+    with pytest.raises(EmbeddingFailure, match="invalid_input"):
+        provider.embed("Bearer " + "x" * 24)
+    assert len(requests) == 1
+    with pytest.raises(EmbeddingFailure, match="embedding_unavailable"):
+        provider.embed("only one value")

@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import type { components } from "../../packages/api-client/src/generated";
 
-const panelOrigin = "http://127.0.0.1:5173";
-const widgetOrigin = "http://127.0.0.1:5174";
+import { panelOrigin, widgetOrigin } from "./origins";
 type Widget = components["schemas"]["Widget"];
 type Session = components["schemas"]["PublicSession"];
 type Companies = {

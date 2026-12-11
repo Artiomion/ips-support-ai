@@ -3,7 +3,7 @@
 import hashlib
 import math
 import re
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import text
 
@@ -45,7 +45,9 @@ class FakeEmbeddingProvider:
         return vector
 
 
-def index_article(sessions, tenant_id, article_id, provider, *, allow_internal=False):
+def index_article(
+    sessions, tenant_id, article_id, provider, *, allow_internal=False, expected_revision=None
+):
     """Embed outside a DB transaction; publish chunks only if the revision is unchanged."""
     model = provider.model
     dimension = provider.dimension
@@ -54,7 +56,7 @@ def index_article(sessions, tenant_id, article_id, provider, *, allow_internal=F
     with sessions() as db:
         row = (
             db.execute(
-                text("""SELECT a.id,a.visibility,r.id AS revision_id,r.body FROM articles a
+                text("""SELECT a.id,a.visibility,a.status,r.id AS revision_id,r.body FROM articles a
             JOIN article_revisions r ON r.tenant_id=a.tenant_id AND r.article_id=a.id AND r.id=a.current_revision_id
             WHERE a.tenant_id=:tenant AND a.id=:article"""),
                 {"tenant": tenant_id, "article": article_id},
@@ -64,14 +66,25 @@ def index_article(sessions, tenant_id, article_id, provider, *, allow_internal=F
         )
         if row is None:
             raise EmbeddingFailure("article_unavailable")
+        if expected_revision is not None and (
+            row["revision_id"] != expected_revision
+            or row["status"] != "published"
+            or row["visibility"] != "public"
+        ):
+            return 0
         if row["visibility"] != "public" and not (
             allow_internal and getattr(provider, "local_only", False) is True
         ):
             raise EmbeddingFailure("internal_embedding_disabled")
         revision_id, body = row["revision_id"], row["body"]
     # Each chunk preserves exact stored text and stays within the database bound.
-    chunks = [body[i : i + 2000] for i in range(0, len(body), 2000)]
-    encoded = [(chunk, vector_literal(provider.embed(chunk), dimension)) for chunk in chunks]
+    chunks = [body[i : i + 2000] for i in range(0, len(body), 2000) if body[i : i + 2000].strip()]
+    embed_many = getattr(provider, "embed_many", None)
+    vectors = embed_many(chunks) if embed_many else [provider.embed(chunk) for chunk in chunks]
+    encoded = [
+        (chunk, vector_literal(vector, dimension))
+        for chunk, vector in zip(chunks, vectors, strict=True)
+    ]
     with sessions.begin() as db:
         current = db.execute(
             text("""SELECT current_revision_id FROM articles
@@ -103,3 +116,49 @@ def index_article(sessions, tenant_id, article_id, provider, *, allow_internal=F
                 },
             )
     return len(encoded)
+
+
+def enqueue_unindexed_articles(engine, provider, *, tenant_id=None):
+    """Schedule published revisions, including articles created before embeddings were enabled."""
+    model_key = hashlib.sha256(f"{provider.model}/{provider.dimension}".encode()).hexdigest()
+    with engine.begin() as conn:
+        conn.execute(
+            text("""INSERT INTO jobs (id, tenant_id, kind, payload, idempotency_key)
+            SELECT gen_random_uuid(), a.tenant_id, 'knowledge_embedding',
+                   jsonb_build_object('article_id', a.id, 'revision_id', a.current_revision_id,
+                                      'model', CAST(:model AS text), 'dimension', CAST(:dimension AS int)),
+                   'knowledge_embedding:' || a.current_revision_id || ':' || :key
+            FROM articles a
+            WHERE a.status='published' AND a.visibility='public' AND a.current_revision_id IS NOT NULL
+              AND (CAST(:tenant AS uuid) IS NULL OR a.tenant_id=:tenant)
+              AND NOT EXISTS (
+                  SELECT 1 FROM knowledge_chunks k WHERE k.tenant_id=a.tenant_id AND k.article_id=a.id
+                      AND k.revision_id=a.current_revision_id AND k.embedding_model=:model
+                      AND k.embedding_dimension=:dimension
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM jobs j WHERE
+                    j.idempotency_key='knowledge_embedding:' || a.current_revision_id || ':' || :key
+              )
+            ORDER BY a.id LIMIT 20
+            ON CONFLICT (idempotency_key) DO NOTHING"""),
+            {
+                "model": provider.model,
+                "dimension": provider.dimension,
+                "key": model_key,
+                "tenant": tenant_id,
+            },
+        )
+
+
+def index_embeddings_job(sessions, job, provider):
+    payload = job.payload
+    if payload["model"] != provider.model or payload["dimension"] != provider.dimension:
+        return
+    index_article(
+        sessions,
+        job.tenant_id,
+        UUID(payload["article_id"]),
+        provider,
+        expected_revision=UUID(payload["revision_id"]),
+    )

@@ -19,6 +19,18 @@ def default_ports():
     )
 
 
+def configured_embeddings(settings: Settings):
+    if not settings.ai_embedding_model:
+        return None
+    from ips.ai.http_provider import OpenAIEmbeddingProvider
+
+    return OpenAIEmbeddingProvider(
+        api_key=settings.ai_api_key.get_secret_value(),
+        model=settings.ai_embedding_model,
+        dimension=settings.ai_embedding_dimension,
+    )
+
+
 def demo_ai_runner(engine, ports, settings: Settings | None = None):
     """Compose the configured AI worker and use B06 quota enforcement."""
     from sqlalchemy.orm import sessionmaker
@@ -52,7 +64,7 @@ def demo_ai_runner(engine, ports, settings: Settings | None = None):
     worker = Orchestrator(
         sessions,
         getattr(ports, "usage_budget", None) or DemoBudget(),
-        PostgresKnowledgeSearch(sessions),
+        PostgresKnowledgeSearch(sessions, embedding_provider=configured_embeddings(settings)),
         provider,
         tickets=ports.tickets,
         handoff_guard=lock_handoff_memberships,

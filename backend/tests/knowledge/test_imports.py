@@ -357,9 +357,16 @@ def test_pdf_docx_imports_are_private_drafts_and_respect_quota(tenant_app):
 
 
 def test_semantic_search_never_returns_closer_internal_chunk(tenant_app):
+    from sqlalchemy import text
     from sqlalchemy.orm import Session, sessionmaker
 
-    from ips.knowledge.embeddings import index_article
+    from ips.core.jobs import Job
+    from ips.knowledge.embeddings import (
+        EmbeddingFailure,
+        enqueue_unindexed_articles,
+        index_article,
+        index_embeddings_job,
+    )
     from ips.knowledge.repository import KnowledgeRepository
     from ips.knowledge.retrieval import PostgresKnowledgeSearch
     from ips.knowledge.schemas import ArticleInput
@@ -402,8 +409,21 @@ def test_semantic_search_never_returns_closer_internal_chunk(tenant_app):
         )
         public_id, private_id = public["id"], private["id"]
     sessions = sessionmaker(app.state.engine)
-    assert index_article(sessions, principal.tenant_id, public_id, Provider()) == 1
-    from ips.knowledge.embeddings import EmbeddingFailure
+    provider = Provider()
+    enqueue_unindexed_articles(app.state.engine, provider, tenant_id=principal.tenant_id)
+    enqueue_unindexed_articles(app.state.engine, provider, tenant_id=principal.tenant_id)
+    with sessions() as db:
+        data = (
+            db.execute(
+                text("""SELECT id, tenant_id, kind, payload, idempotency_key, attempts
+                  FROM jobs WHERE tenant_id=:tenant AND kind='knowledge_embedding'"""),
+                {"tenant": principal.tenant_id},
+            )
+            .mappings()
+            .one()
+        )
+    assert data["payload"]["article_id"] == str(public_id)
+    index_embeddings_job(sessions, Job(**data), provider)
 
     with pytest.raises(EmbeddingFailure):
         index_article(sessions, principal.tenant_id, private_id, Provider())

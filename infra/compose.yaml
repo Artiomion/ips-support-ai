@@ -1,3 +1,12 @@
+x-mail-environment: &mail-environment
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_FROM: ${SMTP_FROM:-support@example.invalid}
+  SMTP_TLS: ${SMTP_TLS:-none}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-10}
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -40,13 +49,9 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_VISION_SUPPORTED: ${AI_VISION_SUPPORTED:-false}
-      SMTP_HOST: ${SMTP_HOST:-mailpit}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      SMTP_FROM: ${SMTP_FROM:-support@example.invalid}
-      SMTP_TLS: ${SMTP_TLS:-none}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_TIMEOUT_SECONDS: ${SMTP_TIMEOUT_SECONDS:-10}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-}
+      AI_EMBEDDING_DIMENSION: ${AI_EMBEDDING_DIMENSION:-1536}
+      <<: *mail-environment
     ports:
       - "127.0.0.1:${IPS_API_PORT:-8000}:8000"
     healthcheck:
@@ -54,6 +59,27 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  worker:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.api
+      target: api
+    command: ["python", "-m", "ips.core.worker"]
+    depends_on:
+      api:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    environment:
+      <<: *mail-environment
+      DATABASE_URL: postgresql+psycopg://ips:ips@postgres:5432/ips
+      APP_ENV: ${APP_ENV:-development}
+      SESSION_SECRET: ${SESSION_SECRET:-development-only-change-me-before-production}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:${IPS_WEB_PORT:-5173}}
+      WIDGET_ORIGIN: ${WIDGET_ORIGIN:-http://localhost:${IPS_WIDGET_PORT:-5174}}
+    stop_grace_period: 30s
 
   web:
     build:
