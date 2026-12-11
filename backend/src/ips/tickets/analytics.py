@@ -1,5 +1,6 @@
 """Tenant-scoped overview of conversations and ticket response times."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from ips.core.db import get_session
 from ips.core.ports import TenantContext
 from ips.platform.auth import require_role
 from ips.platform.widget_api import Strict, errors
+from ips.tickets.sla import get_policy, sla_breaches
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["B"], responses=errors)
 admin = require_role("admin")
@@ -61,3 +63,42 @@ def get_overview(
         .one()
     )
     return Overview(**counts.model_dump(), **tickets)
+
+
+class SLAOverview(Strict):
+    breached: int = Field(ge=0)
+    compliant: int = Field(ge=0)
+    open: int = Field(ge=0)
+
+
+@router.get("/sla", operation_id="getSLAOverview")
+def get_sla_overview(
+    ctx: Annotated[TenantContext, Depends(admin)],
+    db: Annotated[Session, Depends(get_session)],
+) -> SLAOverview:
+    policy = get_policy(db, ctx.tenant_id)
+    now = datetime.now(UTC)
+    rows = db.execute(
+        text("""SELECT status, priority, created_at, first_staff_reply_at, resolved_at, closed_at
+            FROM tickets WHERE tenant_id=:tenant"""),
+        {"tenant": ctx.tenant_id},
+        execution_options={"yield_per": 500},
+    )
+    opened = breached = compliant = 0
+    for row in rows:
+        is_open = row.status not in {"resolved", "closed"}
+        finished_at = row.resolved_at or row.closed_at
+        missed = any(
+            sla_breaches(
+                policy,
+                created_at=row.created_at,
+                first_response_at=row.first_staff_reply_at or finished_at,
+                resolved_at=finished_at,
+                urgent=row.priority == "urgent",
+                now=now,
+            )
+        )
+        opened += is_open
+        breached += missed
+        compliant += not is_open and not missed
+    return SLAOverview(open=opened, breached=breached, compliant=compliant)
