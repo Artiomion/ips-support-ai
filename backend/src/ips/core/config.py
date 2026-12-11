@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     session_secret: str = "development-only-change-me-before-production"
     ai_runner_enabled: bool = False
     ai_provider: Literal["fake", "http"] = "fake"
+    ai_http_provider: Literal["openai", "openrouter"] = "openai"
     ai_api_key: SecretStr = SecretStr("")
     ai_model: str = ""
     ai_vision_supported: bool = False
@@ -30,12 +31,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_ai(self):
-        if (
-            self.ai_runner_enabled
-            and self.ai_provider == "http"
-            and (not self.ai_api_key.get_secret_value() or not self.ai_model.strip())
-        ):
-            raise ValueError("HTTP AI requires AI_API_KEY and AI_MODEL")
+        if self.ai_runner_enabled and self.ai_provider == "http":
+            key = self.ai_api_key.get_secret_value()
+            if not key or not self.ai_model.strip():
+                raise ValueError("HTTP AI requires AI_API_KEY and AI_MODEL")
+            if key.startswith("sk-or-") and self.ai_http_provider != "openrouter":
+                raise ValueError("An OpenRouter key requires AI_HTTP_PROVIDER=openrouter")
+            if self.ai_http_provider == "openrouter":
+                if not key.startswith("sk-or-"):
+                    raise ValueError("AI_HTTP_PROVIDER=openrouter requires an OpenRouter API key")
+                if "/" not in self.ai_model:
+                    raise ValueError("OpenRouter AI_MODEL must use provider/model syntax")
+                if self.ai_embedding_model and "/" not in self.ai_embedding_model:
+                    raise ValueError("OpenRouter AI_EMBEDDING_MODEL must use provider/model syntax")
         if self.ai_embedding_model and (self.ai_provider != "http" or not self.ai_runner_enabled):
             raise ValueError("Embeddings require the enabled HTTP AI provider")
         return self

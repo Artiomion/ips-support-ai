@@ -28,6 +28,7 @@ def configured_embeddings(settings: Settings):
         api_key=settings.ai_api_key.get_secret_value(),
         model=settings.ai_embedding_model,
         dimension=settings.ai_embedding_dimension,
+        upstream=settings.ai_http_provider,
     )
 
 
@@ -56,6 +57,7 @@ def demo_ai_runner(engine, ports, settings: Settings | None = None):
             api_key=settings.ai_api_key.get_secret_value(),
             model=settings.ai_model,
             vision_supported=settings.ai_vision_supported,
+            upstream=settings.ai_http_provider,
         )
         if settings.ai_provider == "http"
         else FakeLLMProvider()

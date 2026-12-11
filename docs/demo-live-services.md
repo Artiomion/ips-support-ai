@@ -1,7 +1,7 @@
 # Живая приёмка M4
 
 Код панели, виджета, ИИ и почты уже в `main`. Для закрытия A08 и C08
-нужно прогнать учебный сценарий с настоящим ответом OpenAI и письмами через
+нужно прогнать учебный сценарий с настоящим ответом ИИ и письмами через
 внешний SMTP. До настройки доступов работает обычный стенд с Mailpit и fake ИИ.
 
 ## Что подготовить
@@ -14,6 +14,7 @@
 ```dotenv
 AI_PROVIDER=http
 AI_RUNNER_ENABLED=true
+AI_HTTP_PROVIDER=openai
 AI_API_KEY=''
 AI_MODEL='gpt-5.4-mini'
 
@@ -39,6 +40,12 @@ IPS_MAIL_UI_PORT=18027
   Модель должна поддерживать Responses API и Structured Outputs.
   [Ключи OpenAI](https://platform.openai.com/api-keys),
   [документация модели](https://developers.openai.com/api/docs/models/gpt-5.4-mini).
+- Если ключ выдан OpenRouter, укажи `AI_HTTP_PROVIDER=openrouter` и
+  `AI_MODEL=openai/gpt-5.4-mini`. Ключ OpenRouter укажи в том же поле
+  `AI_API_KEY`. Для C08 достаточно полнотекстового поиска, поэтому
+  `AI_EMBEDDING_MODEL` можно оставить пустым.
+  [Ключи OpenRouter](https://openrouter.ai/settings/keys),
+  [модель в OpenRouter](https://openrouter.ai/openai/gpt-5.4-mini).
 - Возьми SMTP-сервер, порт и тип TLS из кабинета почтового провайдера.
   `SMTP_FROM` — разрешённый адрес отправителя. `SMTP_USERNAME` и
   `SMTP_PASSWORD` — учётные данные SMTP или пароль приложения.
@@ -80,7 +87,7 @@ docker compose --env-file .env.live -p ips-live -f infra/compose.yaml exec -T \
 
 ## Когда закрывать задачи
 
-- [ ] OpenAI отвечает по публичной статье, а виджет показывает источник.
+- [ ] Выбранный провайдер отвечает по публичной статье, а виджет показывает источник.
 - [ ] Когда источников недостаточно, клиент может передать диалог специалисту.
 - [ ] Письмо подтверждения фактически получено на согласованный адрес.
 - [ ] Письмо о публичном ответе специалиста доставлено. В отдельном

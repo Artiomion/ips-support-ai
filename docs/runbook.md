@@ -55,7 +55,9 @@ docker compose -p ips-demo -f infra/compose.yaml run --rm --no-deps \
 Для живой проверки задайте серверу `AI_PROVIDER=http`, `AI_RUNNER_ENABLED=true`,
 `AI_API_KEY` и `AI_MODEL`. Если модель принимает изображения, включите
 `AI_VISION_SUPPORTED=true`. По умолчанию стенд использует демонстрационный
-провайдер. Критерии приёмки описаны в [сценарии M4](demo-live-services.md).
+провайдер. Для ключа OpenRouter укажите `AI_HTTP_PROVIDER=openrouter`
+и модель в формате `поставщик/модель`. Критерии приёмки описаны в
+[сценарии M4](demo-live-services.md).
 
 Для поиска по векторам дополнительно задайте `AI_EMBEDDING_MODEL` и, при
 необходимости, `AI_EMBEDDING_DIMENSION` от 1 до 2000. Выберите модель, которая

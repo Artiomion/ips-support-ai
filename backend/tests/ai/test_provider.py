@@ -34,11 +34,20 @@ def response(text, citations=None):
     }
 
 
-def test_provider_filters_internal_and_unauthorized_citations():
+@pytest.mark.parametrize(
+    ("upstream", "base_url", "api_key", "model"),
+    [
+        ("openai", "https://api.openai.com/v1", "test-secret", "test-model"),
+        ("openrouter", "https://openrouter.ai/api/v1", "sk-or-v1-synthetic", "openai/test-model"),
+    ],
+)
+def test_provider_filters_internal_and_unauthorized_citations(upstream, base_url, api_key, model):
     article_id, invented_id = uuid4(), uuid4()
     captured = {}
 
     def transport(url, headers, payload, timeout):
+        assert url == f"{base_url}/responses"
+        assert headers["Authorization"] == f"Bearer {api_key}"
         captured.update(payload=payload, timeout=timeout)
         return response(
             "answer",
@@ -48,7 +57,7 @@ def test_provider_filters_internal_and_unauthorized_citations():
             ],
         )
 
-    provider = OpenAIProvider(api_key="test-secret", model="test-model", transport=transport)
+    provider = OpenAIProvider(api_key=api_key, model=model, transport=transport, upstream=upstream)
     data = AnswerInput(
         text="refund",
         history=[{"kind": "internal_note", "text": "NOTE_SECRET"}],
@@ -73,9 +82,16 @@ def test_provider_filters_internal_and_unauthorized_citations():
     prompt = json.dumps(captured["payload"])
     assert "INTERNAL_SECRET" not in prompt and "NOTE_SECRET" not in prompt
     assert captured["timeout"] == 20
+    assert captured["payload"]["model"] == model
+    assert captured["payload"]["store"] is False
+    assert captured["payload"].get("provider") == (
+        {"require_parameters": True, "data_collection": "deny"}
+        if upstream == "openrouter"
+        else None
+    )
     assert [citation.article_id for citation in result.citations] == [article_id]
     assert result.citations[0].title == "Public title"
-    assert "test-secret" not in repr(provider)
+    assert api_key not in repr(provider)
 
 
 @pytest.mark.parametrize("failure", [429, 500, 503, "timeout", "malformed", "unexpected"])
@@ -343,3 +359,36 @@ def test_embedding_provider_checks_dimensions_and_excludes_secrets():
     assert len(requests) == 1
     with pytest.raises(EmbeddingFailure, match="embedding_unavailable"):
         provider.embed("only one value")
+
+
+def test_openrouter_embeddings_use_the_router_endpoint():
+    from ips.ai.http_provider import OpenAIEmbeddingProvider
+
+    def transport(url, headers, payload, timeout):
+        assert url == "https://openrouter.ai/api/v1/embeddings"
+        assert payload["model"] == "openai/test-embedding"
+        assert payload["provider"] == {"require_parameters": True, "data_collection": "deny"}
+        return {"data": [{"index": 0, "embedding": [0.0, 1.0]}]}
+
+    provider = OpenAIEmbeddingProvider(
+        api_key="sk-or-v1-synthetic",
+        model="openai/test-embedding",
+        dimension=2,
+        upstream="openrouter",
+        transport=transport,
+    )
+    assert provider.embed("public example") == [0.0, 1.0]
+
+
+def test_mismatched_router_key_is_rejected_before_transport():
+    from ips.core.config import Settings
+
+    with pytest.raises(ValueError, match="requires AI_HTTP_PROVIDER=openrouter"):
+        Settings(
+            ai_provider="http",
+            ai_runner_enabled=True,
+            ai_api_key="sk-or-v1-synthetic",
+            ai_model="test",
+        )
+    with pytest.raises(ProviderFailure, match="not_configured"):
+        OpenAIProvider(api_key="sk-or-v1-synthetic", model="test")

@@ -45,6 +45,7 @@ services:
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:${IPS_WEB_PORT:-5173}}
       WIDGET_ORIGIN: ${WIDGET_ORIGIN:-http://localhost:${IPS_WIDGET_PORT:-5174}}
       AI_PROVIDER: ${AI_PROVIDER:-fake}
+      AI_HTTP_PROVIDER: ${AI_HTTP_PROVIDER:-openai}
       AI_RUNNER_ENABLED: ${AI_RUNNER_ENABLED:-true}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}

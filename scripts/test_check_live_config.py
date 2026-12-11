@@ -28,6 +28,12 @@ class LiveConfigTests(unittest.TestCase):
     def test_external_configuration(self):
         self.assertEqual(configuration_errors(COMPLETE), [])
 
+    def test_openrouter_key_and_model_must_match_the_selected_upstream(self):
+        router = {**COMPLETE, "AI_HTTP_PROVIDER": "openrouter", "AI_API_KEY": "sk-or-v1-synthetic"}
+        self.assertEqual(len(configuration_errors(router)), 1)
+        self.assertEqual(configuration_errors({**router, "AI_MODEL": "openai/test"}), [])
+        self.assertEqual(len(configuration_errors({**COMPLETE, "AI_API_KEY": "sk-or-v1-synthetic"})), 1)
+
     def test_demo_settings_do_not_pass_live_preflight(self):
         errors = configuration_errors(
             {**COMPLETE, "AI_PROVIDER": "fake", "SMTP_HOST": "mailpit",

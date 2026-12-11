@@ -1,4 +1,4 @@
-"""Opt-in OpenAI Responses adapter; callers explicitly provide credentials."""
+"""Opt-in OpenAI-compatible adapters with fixed provider endpoints."""
 
 import base64
 import json
@@ -15,8 +15,16 @@ from ips.ai.provider import AnswerInput, AnswerResult, Citation, ProviderFailure
 from ips.conversations.attachments import AttachmentFailure, validate_image
 from ips.knowledge.embeddings import EmbeddingFailure, vector_literal
 
-_URL = "https://api.openai.com/v1/responses"
+_BASE_URLS = {"openai": "https://api.openai.com/v1", "openrouter": "https://openrouter.ai/api/v1"}
+_ROUTER_POLICY = {"require_parameters": True, "data_collection": "deny"}
 _MAX_RESPONSE_BYTES = 1_048_576
+
+
+def _base_url(upstream, api_key):
+    url = _BASE_URLS.get(upstream)
+    if not url or not api_key or api_key.startswith("sk-or-") != (upstream == "openrouter"):
+        raise ProviderFailure("not_configured")
+    return url
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -41,11 +49,15 @@ def _transport(url, headers, payload, timeout):
 
 
 class OpenAIProvider:
-    def __init__(self, *, api_key: str, model: str, transport=None, vision_supported=False):
+    def __init__(
+        self, *, api_key: str, model: str, transport=None, vision_supported=False, upstream="openai"
+    ):
         if not api_key or not model:
             raise ProviderFailure("not_configured")
         self._api_key = api_key
         self._model = model
+        self._upstream = upstream
+        self._base_url = _base_url(upstream, api_key)
         self._transport = transport or _transport
         self.supports_vision = vision_supported
 
@@ -53,7 +65,11 @@ class OpenAIProvider:
     def from_env(cls):
         if os.environ.get("AI_PROVIDER", "fake") not in {"http", "openai"}:
             raise ProviderFailure("not_configured")
-        return cls(api_key=os.environ.get("AI_API_KEY", ""), model=os.environ.get("AI_MODEL", ""))
+        return cls(
+            api_key=os.environ.get("AI_API_KEY", ""),
+            model=os.environ.get("AI_MODEL", ""),
+            upstream=os.environ.get("AI_HTTP_PROVIDER", "openai"),
+        )
 
     def answer(self, data: AnswerInput, timeout_seconds: float) -> AnswerResult:
         if data.images and not self.supports_vision:
@@ -108,9 +124,13 @@ class OpenAIProvider:
                 }
             },
         }
+        if self._upstream == "openrouter":
+            body["provider"] = _ROUTER_POLICY.copy()
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
         try:
-            result = self._transport(_URL, headers, body, min(timeout_seconds, 20.0))
+            result = self._transport(
+                f"{self._base_url}/responses", headers, body, min(timeout_seconds, 20.0)
+            )
         except ProviderFailure as exc:
             code = (
                 exc.code
@@ -162,10 +182,14 @@ class OpenAIProvider:
 class OpenAIEmbeddingProvider:
     """Optional bounded remote embeddings for public knowledge and retrieval queries."""
 
-    def __init__(self, *, api_key: str, model: str, dimension: int, transport=None):
+    def __init__(
+        self, *, api_key: str, model: str, dimension: int, transport=None, upstream="openai"
+    ):
         self._api_key = api_key
         self.model = model
         self.dimension = dimension
+        self._upstream = upstream
+        self._base_url = _base_url(upstream, api_key)
         self._transport = transport or _transport
 
     def embed(self, value: str) -> list[float]:
@@ -178,12 +202,10 @@ class OpenAIEmbeddingProvider:
         vectors = []
         for batch in batched(values, 8):
             try:
-                result = self._transport(
-                    "https://api.openai.com/v1/embeddings",
-                    headers,
-                    {"model": self.model, "input": list(batch), "dimensions": self.dimension},
-                    8.0,
-                )
+                body = {"model": self.model, "input": list(batch), "dimensions": self.dimension}
+                if self._upstream == "openrouter":
+                    body["provider"] = _ROUTER_POLICY.copy()
+                result = self._transport(f"{self._base_url}/embeddings", headers, body, 8.0)
                 rows = sorted(result["data"], key=lambda item: item["index"])
                 if [row["index"] for row in rows] != list(range(len(batch))):
                     raise ValueError

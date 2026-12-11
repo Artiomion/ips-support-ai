@@ -28,6 +28,14 @@ def configuration_errors(environment):
         errors.append("Укажите AI_PROVIDER=http.")
     if values.get("AI_RUNNER_ENABLED") != "true":
         errors.append("Укажите AI_RUNNER_ENABLED=true.")
+    upstream = values.get("AI_HTTP_PROVIDER", "openai")
+    key = values.get("AI_API_KEY", "")
+    if upstream not in {"openai", "openrouter"}:
+        errors.append("Укажите AI_HTTP_PROVIDER=openai или AI_HTTP_PROVIDER=openrouter.")
+    elif key and key.startswith("sk-or-") != (upstream == "openrouter"):
+        errors.append("AI_API_KEY должен соответствовать AI_HTTP_PROVIDER.")
+    if upstream == "openrouter" and values.get("AI_MODEL") and "/" not in values["AI_MODEL"]:
+        errors.append("Укажите AI_MODEL для OpenRouter в формате поставщик/модель.")
 
     host = values.get("SMTP_HOST", "").casefold().rstrip(".")
     if host in {"mailpit", "localhost", "127.0.0.1", "::1", "0.0.0.0"} or host.endswith(
