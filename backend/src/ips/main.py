@@ -8,7 +8,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 from starlette.concurrency import run_in_threadpool
 
+from ips.ai.assistant import router as assistant_router
 from ips.conversations.attachments import router as attachments_router
+from ips.conversations.complaints import router as complaints_router
 from ips.conversations.outcomes import router as outcomes_router
 from ips.conversations.router import public_router as conversations_public_router
 from ips.conversations.router import staff_router as conversations_staff_router
@@ -19,6 +21,7 @@ from ips.core.rate_limit import PostgresRateLimiter, request_category
 from ips.core.usage import PostgresUsageBudget
 from ips.knowledge.parsers import DocumentImportRunner
 from ips.knowledge.router import router as knowledge_router
+from ips.knowledge.suggestions import router as suggestions_router
 from ips.platform.audit import router as audit_router
 from ips.platform.email_links import router as email_links_router
 from ips.platform.members import router as members_router
@@ -60,6 +63,9 @@ def create_app(settings: Settings | None = None, ports: object = None) -> FastAP
     app.include_router(outcomes_router)
     app.include_router(attachments_router)
     app.include_router(knowledge_router)
+    app.include_router(assistant_router)
+    app.include_router(suggestions_router)
+    app.include_router(complaints_router)
     engine = create_engine(
         settings.database_url, pool_pre_ping=True, connect_args={"connect_timeout": 2}
     )

@@ -21,7 +21,7 @@ CONVERSATION_PATH = re.compile(
     r"^/api/v1/public/conversations(?:/[^/]+/(?:messages|confirm-ai|resume-bot))?$"
 )
 ASSET_PATH = re.compile(
-    r"^/api/v1/public/(?:capabilities|attachments/[^/]+|conversations/[^/]+/attachments)$"
+    r"^/api/v1/public/(?:capabilities|attachments/[^/]+|conversations/[^/]+/(?:attachments|complaints))$"
 )
 OUTCOME_PATH = re.compile(r"^/api/v1/public/conversations/[^/]+/(?:confirm-ai|resume-bot)$")
 
@@ -88,7 +88,7 @@ async def widget_cors(request: Request, call_next):
             if match
             or is_outcome
             or is_email
-            or (is_asset and path.endswith("/attachments"))
+            or (is_asset and path.endswith(("/attachments", "/complaints")))
             or (is_ticket and path.endswith(("/handoff", "/confirm", "/reopen", "/rating")))
             else "GET"
         )

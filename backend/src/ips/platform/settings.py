@@ -150,7 +150,15 @@ def update_organization(
 @router.get("/capabilities", operation_id="getStaffCapabilities", response_model=Capabilities)
 def staff_capabilities(request: Request, ctx: Annotated[TenantContext, Depends(tenant_context)]):
     return Capabilities(
-        features=["txt_import", "document_import", "sla", "incidents"],
+        features=[
+            "txt_import",
+            "document_import",
+            "staff_assistant",
+            "knowledge_suggestions",
+            "sla",
+            "incidents",
+            "complaints",
+        ],
         ai_provider=request.app.state.settings.ai_provider,
         vision_supported=False,
     )
@@ -169,7 +177,7 @@ def customer_capabilities(
         and settings.ai_vision_supported
     )
     return Capabilities(
-        features=["vision"] if vision else [],
+        features=["complaints", "vision"] if vision else ["complaints"],
         ai_provider=settings.ai_provider,
         vision_supported=vision,
     )
