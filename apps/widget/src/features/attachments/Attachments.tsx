@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { VStack } from "@astryxdesign/core/VStack";
 import type { createApiClient } from "../../../../../packages/api-client/src/client";
 import type { components } from "../../../../../packages/api-client/src/generated";
 
@@ -13,6 +15,7 @@ export function AttachmentPicker({ attachments, busy, onRemove, upload }: {
   upload: (file: File) => Promise<void>;
 }) {
   const [error, setError] = useState("");
+  const inputId = useId();
 
   async function select(file: File) {
     setError("");
@@ -27,19 +30,23 @@ export function AttachmentPicker({ attachments, busy, onRemove, upload }: {
     }
   }
 
-  return <div>
-    <p><label>Прикрепить изображение <input type="file" accept={imageTypes.join(",")}
+  return <VStack gap={1} className="widget-attachments">
+    <label htmlFor={inputId} className="widget-file-label" data-disabled={busy || attachments.length >= 4}>
+      Прикрепить изображение
+      <input id={inputId} className="widget-file-input" type="file" accept={imageTypes.join(",")}
       disabled={busy || attachments.length >= 4}
       onChange={(event) => {
         const file = event.target.files?.[0];
         event.target.value = "";
         if (file) void select(file);
-      }} /></label></p>
-    {error && <p role="alert">{error}</p>}
-    {attachments.length > 0 && <ul aria-label="Прикреплённые изображения">{attachments.map((item) =>
-      <li key={item.id}>{item.filename} <button type="button" disabled={busy} onClick={() => onRemove(item.id)}>Убрать {item.filename}</button></li>
+      }} />
+    </label>
+    {error && <p className="widget-alert" role="alert">{error}</p>}
+    {attachments.length > 0 && <ul className="widget-upload-list" aria-label="Прикреплённые изображения">{attachments.map((item) =>
+      <li key={item.id}>{item.filename} <Button size="sm" variant="ghost" label={`Убрать ${item.filename}`}
+        isDisabled={busy} onClick={() => onRemove(item.id)} /></li>
     )}</ul>}
-  </div>;
+  </VStack>;
 }
 
 export async function uploadAttachment(client: Client, conversation_id: string, file: File) {
@@ -77,8 +84,9 @@ export function DownloadAttachment({ id, client, index }: { id: string; client: 
     } finally { setBusy(false); }
   }
 
-  return <span>
-    <button type="button" disabled={busy} onClick={() => { void download(); }}>Скачать изображение {index + 1}</button>
-    {error && <span role="alert"> Не удалось скачать изображение.</span>}
-  </span>;
+  return <VStack gap={1} className="widget-download">
+    <Button size="sm" variant="ghost" label={`Скачать изображение ${index + 1}`}
+      isDisabled={busy} onClick={() => { void download(); }} />
+    {error && <p className="widget-alert" role="alert">Не удалось скачать изображение.</p>}
+  </VStack>;
 }

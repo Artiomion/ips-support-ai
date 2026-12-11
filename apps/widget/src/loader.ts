@@ -28,6 +28,8 @@ export async function resolveSession(apiOrigin: string, key: string, store: Retu
 }
 
 let widgetCounter = 0;
+const launcherColors = { surface: "#ffffff", ink: "#14243a", blue: "#285ce5", line: "#d3deec" };
+
 export function mountWidget(script: HTMLScriptElement) {
   const key = script.dataset.widgetKey || "";
   if (!key) return;
@@ -37,11 +39,47 @@ export function mountWidget(script: HTMLScriptElement) {
   try { const url = new URL(script.dataset.apiOrigin || widgetOrigin); if (!["https:", "http:"].includes(url.protocol) || url.origin !== url.href.replace(/\/$/, "")) throw Error(); apiOrigin = url.origin; } catch { return; }
   const button = document.createElement("button"); button.type = "button"; button.textContent = "Открыть чат";
   const frame = document.createElement("iframe"); frame.title = "Чат поддержки"; frame.id = `ips-widget-${++widgetCounter}`;
+  frame.loading = "lazy";
   const frameUrl = new URL("./index.html", scriptUrl); frameUrl.searchParams.set("parent_origin", window.location.origin); frame.src = frameUrl.href;
-  button.setAttribute("aria-controls", frame.id); button.setAttribute("aria-expanded", "false");
-  frame.hidden = true;
-  Object.assign(frame.style, { position: "fixed", right: "16px", bottom: "64px", width: "min(360px, calc(100vw - 32px))", height: "min(540px, calc(100vh - 80px))", border: "1px solid #bbb", background: "white", zIndex: "2147483646" });
-  Object.assign(button.style, { position: "fixed", right: "16px", bottom: "16px", zIndex: "2147483647" });
+  button.setAttribute("aria-controls", frame.id);
+  function showFrame(visible: boolean, label: string) {
+    frame.hidden = !visible;
+    frame.style.display = visible ? "block" : "none";
+    button.textContent = label;
+    button.setAttribute("aria-expanded", String(visible));
+  }
+  showFrame(false, "Открыть чат");
+  Object.assign(frame.style, {
+    position: "fixed",
+    right: "max(.75rem, env(safe-area-inset-right))",
+    bottom: "calc(4.5rem + env(safe-area-inset-bottom))",
+    width: "min(27rem, calc(100vw - 1.5rem))",
+    height: "min(38rem, calc(100vh - 5.25rem))",
+    border: `1px solid ${launcherColors.line}`,
+    borderRadius: "1rem",
+    background: launcherColors.surface,
+    boxShadow: "0 1.25rem 3.75rem rgb(20 36 58 / .22)",
+    zIndex: "2147483646",
+  });
+  if (globalThis.CSS?.supports("height", "100dvh")) frame.style.height = "min(38rem, calc(100dvh - 5.25rem - env(safe-area-inset-bottom)))";
+  Object.assign(button.style, {
+    position: "fixed",
+    right: "max(.75rem, env(safe-area-inset-right))",
+    bottom: "max(.75rem, env(safe-area-inset-bottom))",
+    minHeight: "2.75rem",
+    padding: ".5rem 1rem",
+    border: `1px solid ${launcherColors.surface}`,
+    borderRadius: "99rem",
+    color: launcherColors.surface,
+    background: launcherColors.blue,
+    boxShadow: "0 .5rem 1.5rem rgb(20 36 58 / .24)",
+    outlineOffset: ".2rem",
+    font: "700 .875rem/1.2 system-ui, sans-serif",
+    cursor: "pointer",
+    zIndex: "2147483647",
+  });
+  button.addEventListener("focus", () => { button.style.outline = `.125rem solid ${launcherColors.ink}`; });
+  button.addEventListener("blur", () => { button.style.outline = ""; });
   document.body.append(button, frame);
   const store = createTokenStore(key);
   let opened = false; let ready = false; let pending = false; let queued = false;
@@ -52,16 +90,16 @@ export function mountWidget(script: HTMLScriptElement) {
     try {
       const token = await resolveSession(apiOrigin, key, store);
       if (opened) frame.contentWindow?.postMessage({ type: "ips:init", token, apiOrigin }, widgetOrigin);
-    } catch { opened = false; frame.hidden = true; button.textContent = "Чат недоступен — повторить"; button.setAttribute("aria-expanded", "false"); button.focus(); }
+    } catch { opened = false; showFrame(false, "Чат недоступен — повторить"); button.focus(); }
     finally { pending = false; if (queued) { queued = false; void sendInit(); } }
   }
   function close() {
-    opened = false; frame.hidden = true; button.textContent = "Открыть чат"; button.setAttribute("aria-expanded", "false");
+    opened = false; showFrame(false, "Открыть чат");
     frame.contentWindow?.postMessage({ type: "ips:closed" }, widgetOrigin); button.focus();
   }
   button.addEventListener("click", () => {
     if (opened) { close(); return; }
-    opened = true; frame.hidden = false; button.textContent = "Закрыть чат"; button.setAttribute("aria-expanded", "true");
+    opened = true; showFrame(true, "Закрыть чат");
     frame.focus(); void sendInit();
   });
   window.addEventListener("message", (event) => {

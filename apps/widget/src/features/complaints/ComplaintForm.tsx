@@ -1,4 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { VStack } from "@astryxdesign/core/Layout";
 import type { createApiClient } from "../../../../../packages/api-client/src/client";
 
 type Client = ReturnType<typeof createApiClient>;
@@ -10,6 +12,7 @@ export function ComplaintForm({ client, conversationId, messageId }: {
 }) {
   const [reason, setReason] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const reasonId = useId();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -24,13 +27,17 @@ export function ComplaintForm({ client, conversationId, messageId }: {
     } catch { setState("error"); }
   }
 
-  if (state === "sent") return <p role="status">Жалоба отправлена.</p>;
-  return <details>
+  if (state === "sent") return <p className="widget-notice" role="status">Жалоба отправлена.</p>;
+  return <details className="widget-complaint">
     <summary>Пожаловаться на ответ</summary>
     <form onSubmit={(event) => { void submit(event); }}>
-      <label>Причина жалобы <textarea value={reason} onChange={(event) => setReason(event.target.value)} required maxLength={2000} /></label>{" "}
-      <button disabled={state === "sending"}>Отправить жалобу</button>
-      {state === "error" && <p role="alert">Не удалось отправить жалобу. Повторите попытку.</p>}
+      <VStack gap={2}>
+        <label htmlFor={reasonId} className="widget-label">Причина жалобы</label>
+        <textarea id={reasonId} className="widget-input" value={reason} onChange={(event) => setReason(event.target.value)}
+          required maxLength={2000} rows={2} />
+        <Button type="submit" size="sm" label="Отправить жалобу" isDisabled={state === "sending"} />
+        {state === "error" && <p className="widget-alert" role="alert">Не удалось отправить жалобу. Повторите попытку.</p>}
+      </VStack>
     </form>
   </details>;
 }

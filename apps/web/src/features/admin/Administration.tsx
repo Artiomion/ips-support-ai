@@ -1,6 +1,10 @@
+import { HStack } from "@astryxdesign/core/Stack";
+import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError } from "../../../../../packages/api-client/src/client";
 import type { components } from "../../../../../packages/api-client/src/generated";
+import { isWidgetPreviewAvailable } from "./WidgetPreview";
 
 type S = components["schemas"];
 export type AdminApi = {
@@ -28,6 +32,7 @@ export function Administration({ api, widgetOrigin, apiOrigin }: { api: AdminApi
   const [categoryName, setCategoryName] = useState(""); const [email, setEmail] = useState(""); const [role, setRole] = useState<S["InviteInput"]["role"]>("specialist");
   const [widget, setWidget] = useState<S["WidgetInput"]>(emptyWidget); const [origins, setOrigins] = useState(""); const [editing, setEditing] = useState<string | null>(null);
   const [scriptOrigin, setScriptOrigin] = useState(widgetOrigin); const [busy, setBusy] = useState(false);
+  const panelOrigin = window.location.origin;
   useEffect(() => { let active = true; Promise.allSettled([api.members(), api.widgets(), api.categories(), api.sections()]).then(([m, w, c, s]) => {
     if (!active) return; if (m.status === "fulfilled") setMembers(m.value); if (w.status === "fulfilled") setWidgets(w.value); if (c.status === "fulfilled") setCategories(c.value); if (s.status === "fulfilled") setSections(s.value);
     if ([m, w, c, s].some((item) => item.status === "rejected")) setLoadError("Часть настроек пока недоступна. Обновите страницу позже.");
@@ -49,7 +54,30 @@ export function Administration({ api, widgetOrigin, apiOrigin }: { api: AdminApi
     <h3>Сотрудники</h3><ul>{members.map((member) => <MemberEditor key={member.id} member={member} categories={categories} save={saveMember} />)}</ul>
     <form onSubmit={(e) => { void invite(e); }}><label>Почта нового сотрудника <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>{" "}<label>Роль приглашённого <select value={role} onChange={(e) => setRole(e.target.value as S["InviteInput"]["role"])}><option value="specialist">Специалист</option><option value="admin">Администратор</option></select></label>{" "}<button disabled={busy}>Пригласить</button></form>
     <h3>Виджеты</h3><label>Адрес размещения виджета <input value={scriptOrigin} onChange={(e) => setScriptOrigin(e.target.value)} /></label>
-    <ul>{widgets.map((item) => <li key={item.id}><strong>{item.name}</strong> <button type="button" onClick={() => edit(item)}>Изменить</button><p>Код для сайта:</p><textarea readOnly aria-label={`Код виджета ${item.name}`} value={snippet(item.public_key)} /></li>)}</ul>
+    <ul>{widgets.map((item) => (
+      <li key={item.id}>
+        <HStack gap={2} vAlign="center" wrap="wrap">
+          <strong>{item.name}</strong>
+          <button type="button" onClick={() => edit(item)}>Изменить</button>
+          {isWidgetPreviewAvailable(item, panelOrigin) && (
+            <Link
+              href={`/widget-preview?${new URLSearchParams({ key: item.public_key })}`}
+              label={`Предпросмотр виджета ${item.name}, в новой вкладке`}
+              target="_blank"
+              rel="noopener"
+              hasUnderline
+            >Предпросмотр</Link>
+          )}
+        </HStack>
+        {item.enabled && !isWidgetPreviewAvailable(item, panelOrigin) && (
+          <Text as="p" type="supporting" color="secondary">
+            Для предпросмотра добавьте <code>{panelOrigin}</code> в разрешённые адреса.
+          </Text>
+        )}
+        <p>Код для сайта</p>
+        <textarea readOnly aria-label={`Код виджета ${item.name}`} value={snippet(item.public_key)} />
+      </li>
+    ))}</ul>
     <h4>{editing ? "Изменить виджет" : "Новый виджет"}</h4><form onSubmit={(e) => { void saveWidget(e); }}>
       <p><label>Название виджета <input required value={widget.name} onChange={(e) => setWidget({ ...widget, name: e.target.value })} /></label></p>
       <p><label>Цвет <input type="color" value={widget.color} onChange={(e) => setWidget({ ...widget, color: e.target.value })} /></label></p>
